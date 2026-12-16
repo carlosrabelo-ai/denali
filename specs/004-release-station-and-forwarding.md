@@ -35,7 +35,7 @@ type Catalog interface {
 }
 ```
 
-- **`Memory`** (`memory.go`): Thread-safe catalog for `--demo` and tests (`NewMemory`, `List`, `EnsureShared` error `"set the virtual queue name"`, `Send` error `"real printer is not configured"`, `Capture` returning `[]byte("demo")`, `Sent`).
+- **`Memory`** (`memory.go`, `pdf.go`): Thread-safe catalog for `--demo` and tests (`NewMemory`, `SetOutputDir` writing one PDF per released job in `--demo`, `List`, `EnsureShared` error `"set the virtual queue name"`, `Send` error `"real printer is not configured"`, `Capture` returning `[]byte("demo")`, `Sent`).
 - **`CUPS`** (`system_other.go`, `//go:build !windows`): `System() Catalog` returns `CUPS{}` implementing `List` (`cups.List`), `EnsureShared` (`cups.Ensure`), `Send` (`cups.Queue.Move` via `lpmove`), and `Capture` (`nil, nil`).
 - **`system_windows.go`** (`//go:build windows`): minimal placeholder `System() Catalog` returning `NewMemory(nil)` (or explicit error catalog) until `006` implements the Win32 `Windows` catalog, keeping `make build` (`build-linux` + `build-windows`) green.
 

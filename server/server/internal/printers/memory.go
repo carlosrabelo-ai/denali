@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/carlosrabelo/denali/server/server/internal/job"
 )
@@ -20,6 +21,7 @@ type Memory struct {
 	mu       sync.RWMutex
 	printers []Printer
 	sent     []SentJob
+	outDir   string
 }
 
 var (
@@ -32,6 +34,13 @@ func NewMemory(items []Printer) *Memory {
 	copied := make([]Printer, len(items))
 	copy(copied, items)
 	return &Memory{printers: copied}
+}
+
+// SetOutputDir configures a directory where Send writes one PDF file per released job.
+func (m *Memory) SetOutputDir(dir string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.outDir = strings.TrimSpace(dir)
 }
 
 // List returns a snapshot of the configured printers.
@@ -79,6 +88,16 @@ func (m *Memory) Send(ctx context.Context, item job.Job, dest string) error {
 	trimmed := strings.TrimSpace(dest)
 	if trimmed == "" {
 		return errors.New("real printer is not configured")
+	}
+
+	m.mu.RLock()
+	outDir := m.outDir
+	m.mu.RUnlock()
+
+	if outDir != "" {
+		if _, err := writeDemoPDF(outDir, item, trimmed, time.Now()); err != nil {
+			return err
+		}
 	}
 
 	m.mu.Lock()

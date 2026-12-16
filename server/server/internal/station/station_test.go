@@ -103,7 +103,8 @@ func TestRunDemoWritesSettingsAndLogsHeld(t *testing.T) {
 		t.Fatalf("demo.Find() error = %v", err)
 	}
 
-	settingsPath := filepath.Join(t.TempDir(), "denali-settings.json")
+	tmpDir := t.TempDir()
+	settingsPath := filepath.Join(tmpDir, "denali-settings.json")
 
 	var buf syncBuffer
 	log.SetOutput(&buf)
@@ -187,7 +188,8 @@ func TestRunDemoServesReleaseStation(t *testing.T) {
 
 	addr := freeLocalAddr(t)
 	baseURL := "http://" + addr
-	settingsPath := filepath.Join(t.TempDir(), "denali-settings.json")
+	tmpDir := t.TempDir()
+	settingsPath := filepath.Join(tmpDir, "denali-settings.json")
 
 	var buf syncBuffer
 	log.SetOutput(&buf)
@@ -294,6 +296,14 @@ func TestRunDemoServesReleaseStation(t *testing.T) {
 	if logs := buf.String(); !strings.Contains(logs, "[FORWARDED] JobID: 1042") {
 		t.Fatalf("logs missing forwarded entry for 1042:\n%s", logs)
 	}
+
+	pdfRaw, err := os.ReadFile(filepath.Join(tmpDir, "pdf", "1042-oficio.pdf"))
+	if err != nil {
+		t.Fatalf("expected demo PDF for 1042: %v", err)
+	}
+	if !strings.HasPrefix(string(pdfRaw), "%PDF-1.4") {
+		t.Fatalf("demo PDF missing header: %q", string(pdfRaw))
+	}
 }
 
 func TestRunDemoServesAdminAndLiveSettings(t *testing.T) {
@@ -308,7 +318,8 @@ func TestRunDemoServesAdminAndLiveSettings(t *testing.T) {
 	stationURL := "http://" + stationAddr
 	adminURL := "http://" + adminAddr
 	reboundURL := "http://" + reboundAddr
-	settingsPath := filepath.Join(t.TempDir(), "denali-settings.json")
+	tmpDir := t.TempDir()
+	settingsPath := filepath.Join(tmpDir, "denali-settings.json")
 
 	var buf syncBuffer
 	log.SetOutput(&buf)

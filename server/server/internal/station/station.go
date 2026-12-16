@@ -215,7 +215,9 @@ func Run(ctx context.Context, cfg config.Config) error {
 
 	var catalog printers.Catalog
 	if cfg.Demo {
-		catalog = demoCatalog(cur)
+		memCat := demoCatalog(cur)
+		memCat.SetOutputDir(demoPDFDir(roots))
+		catalog = memCat
 	} else {
 		catalog = printers.System()
 	}
@@ -282,6 +284,13 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 
 	return ag.Run(ctx)
+}
+
+func demoPDFDir(roots paths.Roots) string {
+	if filepath.Base(roots.Data) == "data" {
+		return filepath.Join(filepath.Dir(roots.Data), "pdf")
+	}
+	return filepath.Join(roots.Data, "pdf")
 }
 
 func demoCatalog(cur settings.Settings) *printers.Memory {

@@ -95,7 +95,7 @@ The repository is a Go monorepo organized according to **skeleton-monorepo** and
 - **Windows**: Configuration and data files live next to the `denali.exe` executable (`os.Executable()` directory).
 - **Linux**: Configuration lives in `/etc/denali`; data lives in `/var/lib/denali`.
 - **`--settings <path>` override**: Both `Config` and `Data` directories resolve to `filepath.Dir(settingsPath)`.
-- **`--demo` override**: Unless `--settings` or `--log` is explicitly passed, `denali-settings.json` lives in `<dir-of-demo.json>/dev/data/` and `denali.log` lives in `<dir-of-demo.json>/dev/logs/` (created `0700`).
+- **`--demo` override**: Unless `--settings` or `--log` is explicitly passed, `denali-settings.json` lives in `<dir-of-demo.json>/dev/data/`, `denali.log` lives in `<dir-of-demo.json>/dev/logs/` (created `0700`), and released demo jobs emit PDFs into `<dir-of-demo.json>/dev/pdf/`.
 - **Directories**: Created with mode `0700`.
 - **Atomic JSON Writes**: `denali-accounts.json`, `denali-blocks.json`, and `denali-quotas.json` write to `<path>.tmp` with mode `0600` and rename into place.
 
