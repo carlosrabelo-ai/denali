@@ -88,6 +88,17 @@ func (f *Follow) Delete(ctx context.Context, id uint32) error {
 	return f.currentQueue().Delete(ctx, id)
 }
 
+// Move moves job id to dest when supported by the current queue.
+func (f *Follow) Move(ctx context.Context, id uint32, dest string) error {
+	type mover interface {
+		Move(context.Context, uint32, string) error
+	}
+	if m, ok := f.currentQueue().(mover); ok {
+		return m.Move(ctx, id, dest)
+	}
+	return ErrMoveUnsupported
+}
+
 // Close closes the currently attached queue.
 func (f *Follow) Close() error {
 	f.mu.Lock()
