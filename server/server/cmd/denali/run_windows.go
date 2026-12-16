@@ -3,16 +3,19 @@
 package main
 
 import (
-	"context"
-	"os"
-	"os/signal"
-
 	"github.com/carlosrabelo/denali/server/server/internal/config"
-	"github.com/carlosrabelo/denali/server/server/internal/station"
+	"github.com/carlosrabelo/denali/server/server/internal/console"
+	"github.com/carlosrabelo/denali/server/server/internal/service"
+	"golang.org/x/sys/windows/svc"
 )
 
 func run(cfg config.Config) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	return station.Run(ctx, cfg)
+	isService, err := svc.IsWindowsService()
+	if err != nil {
+		return err
+	}
+	if isService {
+		return service.Run(cfg)
+	}
+	return console.Run(cfg)
 }
