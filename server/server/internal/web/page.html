@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{if eq .Page "station"}}<meta http-equiv="refresh" content="5;url=/">{{end}}
+  <title>{{.Text.Brand}} — {{if eq .Page "login"}}{{.Text.LoginTitle}}{{else}}{{.Text.StationTitle}}{{end}}</title>
+  <style>{{.Style}}</style>
+</head>
+<body>
+{{if eq .Page "login"}}
+  <main class="wrap">
+    <section class="card login-card">
+      <h1>{{.Text.Brand}}</h1>
+      <p class="lead">{{.Text.LoginLead}}</p>
+      {{if not .Open}}
+        <div class="notice error">{{.Text.LoginClosed}}</div>
+      {{end}}
+      {{if .LoginError}}
+        <div class="notice error">{{.Text.LoginBad}}</div>
+      {{end}}
+      <form method="post" action="/login">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <div class="field">
+          <label for="password">{{.Text.LoginPassword}}</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+        </div>
+        <button type="submit">{{.Text.LoginSubmit}}</button>
+      </form>
+    </section>
+  </main>
+{{else}}
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">{{.Text.Brand}}</a>
+      <nav class="nav">
+        <span>{{.Text.NavStation}}</span>
+        {{if .AdminURL}}<a href="{{.AdminURL}}">{{.Text.NavAdmin}}</a>{{end}}
+        <form class="inline-form" method="post" action="/logout">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <button class="secondary" type="submit">{{.Text.NavLogout}}</button>
+        </form>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>{{.Text.StationTitle}}</h1>
+    <p class="lead">{{.Text.StationLead}}</p>
+
+    {{if .Notice}}
+      <div class="notice{{if .NoticeError}} error{{end}}">{{.Notice}}</div>
+    {{end}}
+
+    <section class="stats">
+      <div class="stat">
+        <div class="stat-label">{{.Text.StationQueue}}</div>
+        <div class="stat-value">{{if .Printer}}{{.Printer}}{{else}}{{.Text.StationNoQ}}{{end}}</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">{{.Text.StationWait}}</div>
+        <div class="stat-value">{{.Waiting}}</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">{{.Text.StationPages}}</div>
+        <div class="stat-value">{{.TotalPages}}</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>{{.Text.StationHeld}}</h2>
+      {{if .Held}}
+        <table>
+          <thead>
+            <tr>
+              <th>{{.Text.ColID}}</th>
+              <th>{{.Text.ColUser}}</th>
+              <th>{{.Text.ColMachine}}</th>
+              <th>{{.Text.ColDocument}}</th>
+              <th>{{.Text.ColPages}}</th>
+              <th>{{.Text.ColHeldAt}}</th>
+              <th>{{.Text.ColStatus}}</th>
+              <th>{{.Text.ColActions}}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Held}}
+              <tr>
+                <td data-label="{{$.Text.ColID}}">#{{.ID}}</td>
+                <td data-label="{{$.Text.ColUser}}">{{.User}}</td>
+                <td data-label="{{$.Text.ColMachine}}">{{.Machine}}</td>
+                <td data-label="{{$.Text.ColDocument}}">{{.Document}}</td>
+                <td data-label="{{$.Text.ColPages}}">{{.Pages}}</td>
+                <td data-label="{{$.Text.ColHeldAt}}">{{.HeldAt}}</td>
+                <td data-label="{{$.Text.ColStatus}}">{{if .Spooling}}<span class="tag">{{$.Text.Receiving}}</span>{{end}}</td>
+                <td data-label="{{$.Text.ColActions}}">
+                  <div class="actions">
+                    <form class="inline-form" method="post" action="/release">
+                      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                      <input type="hidden" name="id" value="{{.ID}}">
+                      <button type="submit"{{if .Spooling}} disabled{{end}}>{{$.Text.Release}}</button>
+                    </form>
+                    <form class="inline-form" method="post" action="/cancel" data-confirm="{{$.Text.ConfirmCancel}}" onsubmit="return confirm(this.dataset.confirm)">
+                      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                      <input type="hidden" name="id" value="{{.ID}}">
+                      <button class="danger" type="submit">{{$.Text.Cancel}}</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {{end}}
+          </tbody>
+        </table>
+      {{else}}
+        <p class="empty">{{.Text.EmptyHeld}}</p>
+      {{end}}
+    </section>
+
+    <section class="card">
+      <h2>{{.Text.HistoryTitle}}</h2>
+      {{if .Events}}
+        <table>
+          <thead>
+            <tr>
+              <th>{{.Text.ColTime}}</th>
+              <th>{{.Text.ColID}}</th>
+              <th>{{.Text.ColUser}}</th>
+              <th>{{.Text.ColDocument}}</th>
+              <th>{{.Text.ColAction}}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Events}}
+              <tr>
+                <td data-label="{{$.Text.ColTime}}">{{.At}}</td>
+                <td data-label="{{$.Text.ColID}}">#{{.ID}}</td>
+                <td data-label="{{$.Text.ColUser}}">{{.User}}</td>
+                <td data-label="{{$.Text.ColDocument}}">{{.Document}}</td>
+                <td data-label="{{$.Text.ColAction}}">{{.Action}}</td>
+              </tr>
+            {{end}}
+          </tbody>
+        </table>
+      {{else}}
+        <p class="empty">{{.Text.HistoryEmpty}}</p>
+      {{end}}
+    </section>
+  </main>
+{{end}}
+</body>
+</html>
