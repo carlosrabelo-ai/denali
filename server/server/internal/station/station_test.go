@@ -50,6 +50,38 @@ func freeLocalAddr(t *testing.T) string {
 	return addr
 }
 
+func newTestHTTPClient(t *testing.T) *http.Client {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("cookiejar.New() error = %v", err)
+	}
+	return &http.Client{
+		Jar: jar,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+}
+
+func waitForOK(t *testing.T, client *http.Client, targetURL string) string {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		resp, err := client.Get(targetURL)
+		if err == nil {
+			raw, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return string(raw)
+			}
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatalf("endpoint %s did not return 200 OK", targetURL)
+	return ""
+}
+
 func extractCSRF(t *testing.T, html string) string {
 	t.Helper()
 	const marker = `name="csrf" value="`
@@ -177,35 +209,8 @@ func TestRunDemoServesReleaseStation(t *testing.T) {
 		})
 	}()
 
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatalf("cookiejar.New() error = %v", err)
-	}
-	client := &http.Client{
-		Jar: jar,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-
-	var loginHTML string
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		resp, err := client.Get(baseURL + "/login")
-		if err == nil {
-			raw, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				loginHTML = string(raw)
-				break
-			}
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
-	if loginHTML == "" {
-		t.Fatalf("station did not become ready at %s", baseURL)
-	}
-
+	client := newTestHTTPClient(t)
+	loginHTML := waitForOK(t, client, baseURL+"/login")
 	csrf := extractCSRF(t, loginHTML)
 	resp, err := client.PostForm(baseURL+"/login", url.Values{
 		"csrf":     {csrf},
@@ -220,6 +225,7 @@ func TestRunDemoServesReleaseStation(t *testing.T) {
 	}
 
 	var homeBody string
+	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		resp, err = client.Get(baseURL + "/")
 		if err != nil {
@@ -287,5 +293,129 @@ func TestRunDemoServesReleaseStation(t *testing.T) {
 
 	if logs := buf.String(); !strings.Contains(logs, "[FORWARDED] JobID: 1042") {
 		t.Fatalf("logs missing forwarded entry for 1042:\n%s", logs)
+	}
+}
+
+func TestRunDemoServesAdminAndLiveSettings(t *testing.T) {
+	demoPath, err := demo.Find("")
+	if err != nil {
+		t.Fatalf("demo.Find() error = %v", err)
+	}
+
+	stationAddr := freeLocalAddr(t)
+	adminAddr := freeLocalAddr(t)
+	reboundAddr := freeLocalAddr(t)
+	stationURL := "http://" + stationAddr
+	adminURL := "http://" + adminAddr
+	reboundURL := "http://" + reboundAddr
+	settingsPath := filepath.Join(t.TempDir(), "denali-settings.json")
+
+	var buf syncBuffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() {
+		log.SetOutput(os.Stderr)
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	runErr := make(chan error, 1)
+	go func() {
+		runErr <- Run(ctx, config.Config{
+			Interval:     20 * time.Millisecond,
+			Listen:       stationAddr,
+			Admin:        adminAddr,
+			SettingsPath: settingsPath,
+			Demo:         true,
+			DemoPath:     demoPath,
+		})
+	}()
+
+	adminClient := newTestHTTPClient(t)
+	adminLoginHTML := waitForOK(t, adminClient, adminURL+"/login")
+	adminCSRF := extractCSRF(t, adminLoginHTML)
+
+	resp, err := adminClient.PostForm(adminURL+"/login", url.Values{
+		"csrf":     {adminCSRF},
+		"user":     {"owner"},
+		"password": {settings.InitialPassword},
+	})
+	if err != nil {
+		t.Fatalf("admin POST /login error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" {
+		t.Fatalf("admin POST /login = (%d, %q), want 303 /", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	adminHome := waitForOK(t, adminClient, adminURL+"/")
+	if !strings.Contains(adminHome, stationURL) {
+		t.Fatalf("admin home missing station link %q:\n%s", stationURL, adminHome)
+	}
+	adminCSRF = extractCSRF(t, adminHome)
+
+	resp, err = adminClient.PostForm(adminURL+"/printers", url.Values{
+		"csrf":    {adminCSRF},
+		"virtual": {"Denali"},
+		"real":    {"HP-Sala1"},
+		"action":  {"share"},
+	})
+	if err != nil {
+		t.Fatalf("admin POST /printers error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?ok=printers" {
+		t.Fatalf("admin POST /printers = (%d, %q), want 303 /?ok=printers", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	resp, err = adminClient.PostForm(adminURL+"/access", url.Values{
+		"csrf":         {adminCSRF},
+		"listen":       {reboundAddr},
+		"admin_listen": {adminAddr},
+		"date_format":  {"dmy"},
+		"language":     {"pt"},
+	})
+	if err != nil {
+		t.Fatalf("admin POST /access error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/access?ok=access" {
+		t.Fatalf("admin POST /access = (%d, %q), want 303 /access?ok=access", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	stationClient := newTestHTTPClient(t)
+	reboundLogin := waitForOK(t, stationClient, reboundURL+"/login")
+	for _, want := range []string{"Entrar", "Senha"} {
+		if !strings.Contains(reboundLogin, want) {
+			t.Fatalf("rebound Portuguese login missing %q:\n%s", want, reboundLogin)
+		}
+	}
+
+	stationCSRF := extractCSRF(t, reboundLogin)
+	resp, err = stationClient.PostForm(reboundURL+"/login", url.Values{
+		"csrf":     {stationCSRF},
+		"password": {settings.InitialPassword},
+	})
+	if err != nil {
+		t.Fatalf("rebound station POST /login error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" {
+		t.Fatalf("rebound station POST /login = (%d, %q), want 303 /", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	reboundHome := waitForOK(t, stationClient, reboundURL+"/")
+	if !strings.Contains(reboundHome, adminURL) {
+		t.Fatalf("station home missing admin link %q:\n%s", adminURL, reboundHome)
+	}
+
+	cancel()
+	select {
+	case err := <-runErr:
+		if err != nil {
+			t.Fatalf("Run() exit error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run() did not shut down cleanly after cancel")
 	}
 }

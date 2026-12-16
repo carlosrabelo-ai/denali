@@ -1,5 +1,5 @@
 // Package station wires configuration, settings persistence, spool queues,
-// the release station board/web server, and the polling hold agent.
+// the release station and admin web servers, and the polling hold agent.
 package station
 
 import (
@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/carlosrabelo/denali/server/server/internal/admin"
 	"github.com/carlosrabelo/denali/server/server/internal/agent"
 	"github.com/carlosrabelo/denali/server/server/internal/config"
 	"github.com/carlosrabelo/denali/server/server/internal/demo"
@@ -26,8 +28,112 @@ import (
 	"github.com/carlosrabelo/denali/server/server/internal/web"
 )
 
+type webHost struct {
+	label   string
+	handler http.Handler
+
+	mu    sync.Mutex
+	addr  string
+	bound string
+	srv   *http.Server
+}
+
+func newWebHost(label string, handler http.Handler) *webHost {
+	return &webHost{label: label, handler: handler}
+}
+
+func (h *webHost) Listen(addr string) error {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return errors.New("listen address is required")
+	}
+
+	h.mu.Lock()
+	if h.srv != nil && h.addr == addr {
+		h.mu.Unlock()
+		return nil
+	}
+
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		h.mu.Unlock()
+		return err
+	}
+
+	next := &http.Server{
+		Handler:           h.handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+	}
+	old := h.srv
+	h.srv = next
+	h.addr = addr
+	h.bound = ln.Addr().String()
+	bound := h.bound
+	h.mu.Unlock()
+
+	go func() {
+		if err := next.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("%s: %v", h.label, err)
+		}
+	}()
+	log.Printf("%s at %s", h.label, settings.PageURL(bound))
+
+	if old != nil {
+		go func(s *http.Server) {
+			shutCtx, shutCancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer shutCancel()
+			_ = s.Shutdown(shutCtx)
+		}(old)
+	}
+	return nil
+}
+
+func (h *webHost) Addr() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	return h.bound
+}
+
+func (h *webHost) Close() error {
+	h.mu.Lock()
+	old := h.srv
+	h.srv = nil
+	h.addr = ""
+	h.bound = ""
+	h.mu.Unlock()
+
+	if old == nil {
+		return nil
+	}
+	shutCtx, shutCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer shutCancel()
+	return old.Shutdown(shutCtx)
+}
+
+type addressBinder struct {
+	station *webHost
+	admin   *webHost
+}
+
+func (b addressBinder) Listen(addr string) error {
+	if b.station == nil {
+		return nil
+	}
+	return b.station.Listen(addr)
+}
+
+func (b addressBinder) ListenAdmin(addr string) error {
+	if b.admin == nil {
+		return nil
+	}
+	return b.admin.Listen(addr)
+}
+
 // Run loads settings, opens the active virtual print queue, serves the release
-// station UI when configured, and runs the hold polling agent until ctx is cancelled.
+// station and admin UIs when configured, and runs the hold agent until ctx is cancelled.
 func Run(ctx context.Context, cfg config.Config) error {
 	var sample demo.File
 	if cfg.Demo {
@@ -140,6 +246,18 @@ func Run(ctx context.Context, cfg config.Config) error {
 		return nil
 	})
 
+	adminPage := admin.New(cfg, live, catalog, nil, board, nil)
+	adminPage.Watch(queue)
+
+	stationHost := newWebHost("release station", page)
+	adminHost := newWebHost("administration", adminPage)
+	defer func() { _ = stationHost.Close() }()
+	defer func() { _ = adminHost.Close() }()
+
+	page.UseAdminURL(func() string { return settings.PageURL(adminHost.Addr()) })
+	adminPage.UseStationURL(func() string { return settings.PageURL(stationHost.Addr()) })
+	adminPage.Bind(addressBinder{station: stationHost, admin: adminHost})
+
 	ag = agent.New(queue, notify.Log{}, cfg.Interval)
 	ag.Watch(board)
 
@@ -147,11 +265,23 @@ func Run(ctx context.Context, cfg config.Config) error {
 	if listenAddr == "" {
 		listenAddr = strings.TrimSpace(cfg.Listen)
 	}
-	if listenAddr == "" {
-		return ag.Run(ctx)
+	adminAddr := strings.TrimSpace(cur.AdminListen)
+	if adminAddr == "" {
+		adminAddr = strings.TrimSpace(cfg.Admin)
 	}
 
-	return serveAndRun(ctx, listenAddr, page, ag)
+	if listenAddr != "" {
+		if err := stationHost.Listen(listenAddr); err != nil {
+			return err
+		}
+	}
+	if adminAddr != "" {
+		if err := adminHost.Listen(adminAddr); err != nil {
+			return err
+		}
+	}
+
+	return ag.Run(ctx)
 }
 
 func demoCatalog(cur settings.Settings) *printers.Memory {
@@ -163,47 +293,6 @@ func demoCatalog(cur settings.Settings) *printers.Memory {
 		list = append(list, printers.Printer{Name: cur.Real, Shared: false})
 	}
 	return printers.NewMemory(list)
-}
-
-func serveAndRun(ctx context.Context, addr string, handler http.Handler, ag *agent.Agent) error {
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
-	}
-
-	srv := &http.Server{
-		Handler:           handler,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-	}
-	log.Printf("release station at %s", settings.PageURL(ln.Addr().String()))
-
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	serveErr := make(chan error, 1)
-	go func() {
-		err := srv.Serve(ln)
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serveErr <- err
-			cancel()
-			return
-		}
-		serveErr <- nil
-	}()
-
-	agentErr := ag.Run(runCtx)
-
-	shutCtx, shutCancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer shutCancel()
-	_ = srv.Shutdown(shutCtx)
-
-	httpErr := <-serveErr
-	if agentErr != nil {
-		return agentErr
-	}
-	return httpErr
 }
 
 func resolveRoots(cfg config.Config) paths.Roots {
