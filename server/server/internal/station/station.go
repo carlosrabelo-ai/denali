@@ -13,19 +13,28 @@ import (
 	"sync"
 	"time"
 
+	"github.com/carlosrabelo/denali/server/server/internal/account"
 	"github.com/carlosrabelo/denali/server/server/internal/admin"
 	"github.com/carlosrabelo/denali/server/server/internal/agent"
 	"github.com/carlosrabelo/denali/server/server/internal/config"
 	"github.com/carlosrabelo/denali/server/server/internal/demo"
 	"github.com/carlosrabelo/denali/server/server/internal/desk"
+	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/forward"
+	"github.com/carlosrabelo/denali/server/server/internal/gate"
 	"github.com/carlosrabelo/denali/server/server/internal/job"
 	"github.com/carlosrabelo/denali/server/server/internal/notify"
 	"github.com/carlosrabelo/denali/server/server/internal/paths"
 	"github.com/carlosrabelo/denali/server/server/internal/printers"
+	"github.com/carlosrabelo/denali/server/server/internal/record"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
 	"github.com/carlosrabelo/denali/server/server/internal/spool"
 	"github.com/carlosrabelo/denali/server/server/internal/web"
+)
+
+const (
+	defaultSyncMinutes   = 15
+	directorySyncTimeout = 20 * time.Second
 )
 
 type webHost struct {
@@ -167,10 +176,56 @@ func Run(ctx context.Context, cfg config.Config) error {
 			changed = true
 		}
 	}
+	blocks, err := record.OpenBlocks(roots.Blocks())
+	if err != nil {
+		return err
+	}
+	if len(cur.Blocked) > 0 {
+		for _, blockedUser := range cur.Blocked {
+			if account.Name(blockedUser) != "" {
+				if err := blocks.Add(blockedUser); err != nil {
+					return err
+				}
+			}
+		}
+		cur.Blocked = nil
+		changed = true
+	}
 	if changed {
 		if err := live.Save(cur); err != nil {
 			return err
 		}
+	}
+
+	book := directory.NewBook()
+	var dir directory.Directory
+	if cfg.Demo {
+		items, passwords := demoAccounts(sample)
+		var demoDir *directory.Memory
+		if len(items) > 0 {
+			demoDir = directory.FromAccounts(items, passwords)
+			book.Replace(items, time.Now().UTC())
+		} else {
+			demoDir = directory.Demo()
+			if demoItems, syncErr := demoDir.Sync(ctx, ""); syncErr == nil {
+				book.Replace(demoItems, time.Now().UTC())
+			}
+		}
+		dir = &directory.Current{Lookup: func() directory.Directory { return demoDir }}
+	} else {
+		savedAccounts, loadErr := record.LoadAccounts(roots.Accounts())
+		if loadErr != nil {
+			log.Printf("load accounts: %v", loadErr)
+		} else if !savedAccounts.At.IsZero() || len(savedAccounts.Accounts) > 0 {
+			book.Replace(toDirectoryAccounts(savedAccounts.Accounts), savedAccounts.At)
+		}
+		dir = &directory.Current{Lookup: func() directory.Directory { return openDirectory(live.Get()) }}
+	}
+
+	decision := &gate.Gate{
+		Dir:    dir,
+		Book:   book,
+		Denied: blocks.Has,
 	}
 
 	var name string
@@ -262,6 +317,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 
 	ag = agent.New(queue, notify.Log{}, cfg.Interval)
 	ag.Watch(board)
+	ag.Route(decision, fwd)
 
 	listenAddr := strings.TrimSpace(cur.Listen)
 	if listenAddr == "" {
@@ -283,7 +339,142 @@ func Run(ctx context.Context, cfg config.Config) error {
 		}
 	}
 
+	syncCtx, stopSync := context.WithCancel(ctx)
+	var syncWG sync.WaitGroup
+	syncWG.Add(1)
+	go func() {
+		defer syncWG.Done()
+		syncDirectory(syncCtx, dir, live, book, roots.Accounts(), cfg.Demo)
+	}()
+	defer func() {
+		stopSync()
+		syncWG.Wait()
+	}()
+
 	return ag.Run(ctx)
+}
+
+func demoAccounts(sample demo.File) ([]directory.Account, map[string]string) {
+	items := make([]directory.Account, 0, len(sample.Accounts))
+	passwords := make(map[string]string, len(sample.Accounts))
+	for _, acc := range sample.Accounts {
+		name := account.Name(acc.User)
+		if name == "" {
+			continue
+		}
+		items = append(items, directory.Account{
+			User:     name,
+			Display:  strings.TrimSpace(acc.Display),
+			Disabled: !acc.Enabled,
+		})
+		if acc.Password != "" {
+			passwords[strings.ToLower(name)] = acc.Password
+		}
+	}
+	return items, passwords
+}
+
+func openDirectory(s settings.Settings) directory.Directory {
+	if strings.TrimSpace(s.LDAPURL) == "" {
+		return nil
+	}
+	return &directory.LDAP{
+		URL:          strings.TrimSpace(s.LDAPURL),
+		BaseDN:       strings.TrimSpace(s.LDAPBase),
+		BindDN:       strings.TrimSpace(s.LDAPBind),
+		BindPassword: s.LDAPPassword,
+		Domain:       strings.TrimSpace(s.LDAPDomain),
+	}
+}
+
+func toDirectoryAccounts(items []record.Account) []directory.Account {
+	out := make([]directory.Account, len(items))
+	for i, item := range items {
+		out[i] = directory.Account{
+			User:     item.User,
+			Display:  item.Display,
+			Disabled: item.Disabled,
+			Groups:   append([]string(nil), item.Groups...),
+		}
+	}
+	return out
+}
+
+func toRecordAccounts(items []directory.Account) []record.Account {
+	out := make([]record.Account, len(items))
+	for i, item := range items {
+		out[i] = record.Account{
+			User:     item.User,
+			Display:  item.Display,
+			Disabled: item.Disabled,
+			Groups:   append([]string(nil), item.Groups...),
+		}
+	}
+	return out
+}
+
+func syncInterval(s settings.Settings) time.Duration {
+	minutes := s.SyncMinutes
+	if minutes <= 0 {
+		minutes = defaultSyncMinutes
+	}
+	return time.Duration(minutes) * time.Minute
+}
+
+func syncOnce(
+	ctx context.Context,
+	dir directory.Directory,
+	live *settings.Live,
+	book *directory.Book,
+	accountsPath string,
+	isDemo bool,
+) error {
+	cur := live.Get()
+	if !isDemo && strings.TrimSpace(cur.LDAPURL) == "" {
+		return nil
+	}
+	syncCtx, cancel := context.WithTimeout(ctx, directorySyncTimeout)
+	defer cancel()
+
+	items, err := dir.Sync(syncCtx, strings.TrimSpace(cur.LDAPGroup))
+	if err != nil {
+		book.Fail(err)
+		log.Printf("directory sync: %v", err)
+		return err
+	}
+
+	now := time.Now().UTC()
+	book.Replace(items, now)
+	file := record.AccountFile{
+		At:       now,
+		Accounts: toRecordAccounts(items),
+	}
+	if err := record.SaveAccounts(accountsPath, file); err != nil {
+		log.Printf("save accounts: %v", err)
+	}
+	return nil
+}
+
+func syncDirectory(
+	ctx context.Context,
+	dir directory.Directory,
+	live *settings.Live,
+	book *directory.Book,
+	accountsPath string,
+	isDemo bool,
+) {
+	_ = syncOnce(ctx, dir, live, book, accountsPath, isDemo)
+
+	for {
+		timer := time.NewTimer(syncInterval(live.Get()))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+			_ = syncOnce(ctx, dir, live, book, accountsPath, isDemo)
+		}
+	}
 }
 
 func demoPDFDir(roots paths.Roots) string {

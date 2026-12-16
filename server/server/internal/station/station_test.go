@@ -19,6 +19,7 @@ import (
 
 	"github.com/carlosrabelo/denali/server/server/internal/config"
 	"github.com/carlosrabelo/denali/server/server/internal/demo"
+	"github.com/carlosrabelo/denali/server/server/internal/record"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
 )
 
@@ -97,7 +98,7 @@ func extractCSRF(t *testing.T, html string) string {
 	return rest[:end]
 }
 
-func TestRunDemoWritesSettingsAndLogsHeld(t *testing.T) {
+func TestRunDemoAutoForwardsAndWritesSettings(t *testing.T) {
 	demoPath, err := demo.Find("")
 	if err != nil {
 		t.Fatalf("demo.Find() error = %v", err)
@@ -128,7 +129,8 @@ func TestRunDemoWritesSettingsAndLogsHeld(t *testing.T) {
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if strings.Contains(buf.String(), "[HELD] JobID: 1043") {
+		logs := buf.String()
+		if strings.Contains(logs, "[FORWARDED] JobID: 1042") && strings.Contains(logs, "[FORWARDED] JobID: 1043") {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -165,18 +167,46 @@ func TestRunDemoWritesSettingsAndLogsHeld(t *testing.T) {
 		}
 	}
 
+	accountsPath := filepath.Join(tmpDir, "denali-accounts.json")
+	accountsRaw, err := os.ReadFile(accountsPath)
+	if err != nil {
+		t.Fatalf("ReadFile(%s) error = %v", accountsPath, err)
+	}
+	if strings.Contains(strings.ToLower(string(accountsRaw)), "password") {
+		t.Fatalf("denali-accounts.json unexpectedly contains password field:\n%s", string(accountsRaw))
+	}
+	accountsFile, err := record.LoadAccounts(accountsPath)
+	if err != nil {
+		t.Fatalf("record.LoadAccounts() error = %v", err)
+	}
+	if accountsFile.At.IsZero() || len(accountsFile.Accounts) != 3 {
+		t.Fatalf("unexpected synced accounts snapshot: %+v", accountsFile)
+	}
+
+	for _, pdfName := range []string{"1042-oficio.pdf", "1043-lista-chamada.xlsx.pdf"} {
+		pdfRaw, err := os.ReadFile(filepath.Join(tmpDir, "pdf", pdfName))
+		if err != nil {
+			t.Fatalf("expected demo PDF %s: %v", pdfName, err)
+		}
+		if !strings.HasPrefix(string(pdfRaw), "%PDF-1.4") {
+			t.Fatalf("demo PDF %s missing header: %q", pdfName, string(pdfRaw))
+		}
+	}
+
 	logs := buf.String()
 	for _, want := range []string{
 		"watching queue Denali",
-		"[HELD] JobID: 1042",
-		"[HELD] JobID: 1043",
+		"[FORWARDED] JobID: 1042",
+		"[FORWARDED] JobID: 1043",
 	} {
 		if !strings.Contains(logs, want) {
 			t.Fatalf("logs missing %q:\n%s", want, logs)
 		}
 	}
-	if strings.Contains(logs, "[HELD] JobID: 1044") {
-		t.Fatalf("logs unexpectedly held spooling job 1044:\n%s", logs)
+	for _, unwanted := range []string{"[HELD] JobID: 1044", "[FORWARDED] JobID: 1044"} {
+		if strings.Contains(logs, unwanted) {
+			t.Fatalf("logs unexpectedly processed spooling job 1044 (%s):\n%s", unwanted, logs)
+		}
 	}
 }
 
@@ -190,6 +220,11 @@ func TestRunDemoServesReleaseStation(t *testing.T) {
 	baseURL := "http://" + addr
 	tmpDir := t.TempDir()
 	settingsPath := filepath.Join(tmpDir, "denali-settings.json")
+	if err := settings.Save(settingsPath, settings.Settings{
+		Blocked: []string{"maria", "joao.souza"},
+	}); err != nil {
+		t.Fatalf("settings.Save() error = %v", err)
+	}
 
 	var buf syncBuffer
 	log.SetOutput(&buf)
@@ -236,13 +271,17 @@ func TestRunDemoServesReleaseStation(t *testing.T) {
 		raw, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		homeBody = string(raw)
-		if strings.Contains(homeBody, "oficio.pdf") && strings.Contains(homeBody, "lista-chamada.xlsx") {
+		if strings.Contains(homeBody, "oficio.pdf") &&
+			strings.Contains(homeBody, "lista-chamada.xlsx") &&
+			strings.Contains(homeBody, `<span class="tag warn">Blocked</span>`) {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if !strings.Contains(homeBody, "oficio.pdf") || !strings.Contains(homeBody, "lista-chamada.xlsx") {
-		t.Fatalf("home page did not list demo held jobs:\n%s", homeBody)
+	if !strings.Contains(homeBody, "oficio.pdf") ||
+		!strings.Contains(homeBody, "lista-chamada.xlsx") ||
+		!strings.Contains(homeBody, `<span class="tag warn">Blocked</span>`) {
+		t.Fatalf("home page did not list demo held jobs with Blocked badge:\n%s", homeBody)
 	}
 	csrf = extractCSRF(t, homeBody)
 
@@ -303,6 +342,21 @@ func TestRunDemoServesReleaseStation(t *testing.T) {
 	}
 	if !strings.HasPrefix(string(pdfRaw), "%PDF-1.4") {
 		t.Fatalf("demo PDF missing header: %q", string(pdfRaw))
+	}
+
+	blocks, err := record.OpenBlocks(filepath.Join(tmpDir, "denali-blocks.json"))
+	if err != nil {
+		t.Fatalf("record.OpenBlocks() error = %v", err)
+	}
+	if !blocks.Has("maria") || !blocks.Has("joao.souza") {
+		t.Fatalf("migrated blocks = %v, want maria and joao.souza", blocks.List())
+	}
+	migratedSettings, err := settings.Load(settingsPath)
+	if err != nil {
+		t.Fatalf("settings.Load() after migration error = %v", err)
+	}
+	if len(migratedSettings.Blocked) != 0 {
+		t.Fatalf("legacy Settings.Blocked not cleared: %v", migratedSettings.Blocked)
 	}
 }
 
