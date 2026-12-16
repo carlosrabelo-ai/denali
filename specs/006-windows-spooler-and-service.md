@@ -1,6 +1,6 @@
 # 006 — Windows spooler and service
 
-- Status: `draft`
+- Status: `implementing`
 - Depends on: `002, 003, 004, 005`
 
 ## Goal
@@ -76,7 +76,7 @@ From [000-constitution.md](000-constitution.md):
 
 Check a box only in the change that implements that task. One change implements one task and stops. Set this spec to `done` in [INDEX.md](INDEX.md) only when every box is checked. Prefer one git commit per task. Keep each task atomic — do not join independent deliverables with "and".
 
-- [ ] 006.1 Win32 `JOB_INFO_2W` layout check (`spool/jobinfo`) — implement `server/server/internal/spool/jobinfo.go` and `jobinfo_test.go` (`TestJobInfo2MatchesWin32`), verified by `go test -v ./server/internal/spool`.
+- [x] 006.1 Win32 `JOB_INFO_2W` layout check (`spool/jobinfo`) — implement `server/server/internal/spool/jobinfo.go` and `jobinfo_test.go` (`TestJobInfo2MatchesWin32`), verified by `go test -v ./server/internal/spool`.
 - [ ] 006.2 Windows spooler queue (`spool_windows`) — implement `server/server/internal/spool/{spool_windows,enum_windows}.go` (`Open`, `Close`, paged `Jobs` up to `1000`, `Pause`/`Resume`/`Delete`), verified by `GOOS=windows GOARCH=amd64 go vet ./...`.
 - [ ] 006.3 Windows printer catalog (`printers/windows`) — implement `server/server/internal/printers/{system_windows,windows}.go` (`List`, `EnsureShared`, `Send`, `Capture`), verified by `GOOS=windows GOARCH=amd64 go vet ./...`.
 - [ ] 006.4 Windows console and SCM service runners — implement `console/console_windows.go`, `service/service_windows.go`, and `cmd/denali/run_windows.go`, verified by `GOOS=windows GOARCH=amd64 go vet ./...`.
