@@ -140,7 +140,7 @@ type Queue interface {
 Check a box only in the change that implements that task. One change implements one task and stops. Set this spec to `done` in [INDEX.md](INDEX.md) only when every box is checked. Prefer one git commit per task. Keep each task atomic — do not join independent deliverables with "and".
 
 - [x] 003.1 Job model and demo queue conversion — implement `server/server/internal/job/job.go` (`job_test.go`) and `demo.File.QueueJobs`, verified by `go test -v ./server/internal/job`.
-- [ ] 003.2 Linux CUPS wrapper and parser — implement `server/server/internal/cups/{cups,parse}.go` and `parse_test.go` with mock `Runner` coverage, verified by `go test -v ./server/internal/cups`.
+- [x] 003.2 Linux CUPS wrapper and parser — implement `server/server/internal/cups/{cups,parse}.go` and `parse_test.go` with mock `Runner` coverage, verified by `go test -v ./server/internal/cups`.
 - [ ] 003.3 Spool queues and Linux CUPS opener — implement `server/server/internal/spool/{queue,memory,idle,follow,open_other}.go` and `follow_test.go`, verified by `go test -v ./server/internal/spool`.
 - [ ] 003.4 Hold tracker, log notifier, and polling agent — implement `hold/hold.go`, `notify/notify.go`, `agent/agent.go`, and their unit tests (`hold_test.go`, `agent_test.go`), verified by `go test -v ./server/internal/hold ./server/internal/agent`.
 - [ ] 003.5 Date formatting and settings store — implement `stamp/stamp.go`, `settings/settings.go`, `stamp_test.go`, and `settings_test.go`, verified by `go test -v ./server/internal/stamp ./server/internal/settings`.
