@@ -70,17 +70,20 @@ func Parse(args []string) (Config, error) {
 			return Config{}, err
 		}
 		demoPath = found
-		dataDir := filepath.Join(filepath.Dir(found), "demo-data")
+		demoDir := filepath.Join(filepath.Dir(found), "demo")
+		dataDir := filepath.Join(demoDir, "data")
+		logsDir := filepath.Join(demoDir, "logs")
 		if !settingsSet {
-			*settingsPath = filepath.Join(dataDir, "denali-settings.json")
-		}
-		if !logSet {
-			*logPath = filepath.Join(dataDir, "denali.log")
-		}
-		if !settingsSet || !logSet {
 			if err := os.MkdirAll(dataDir, 0o700); err != nil {
 				return Config{}, err
 			}
+			*settingsPath = filepath.Join(dataDir, "denali-settings.json")
+		}
+		if !logSet {
+			if err := os.MkdirAll(logsDir, 0o700); err != nil {
+				return Config{}, err
+			}
+			*logPath = filepath.Join(logsDir, "denali.log")
 		}
 	}
 	if *interval <= 0 {

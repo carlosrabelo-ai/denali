@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
 )
 
 // Setup points the standard log at path and stderr.
@@ -15,6 +16,12 @@ func Setup(path string) (io.Closer, error) {
 	if path == "" || path == "-" {
 		log.SetOutput(os.Stderr)
 		return nopCloser{}, nil
+	}
+	dir := filepath.Dir(path)
+	if dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, fmt.Errorf("create log dir %s: %w", dir, err)
+		}
 	}
 	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {

@@ -42,7 +42,7 @@ From [000-constitution.md](000-constitution.md):
   - `build-linux` -> `./.make/build-linux.sh`
   - `build-windows` -> `./.make/build-windows.sh`
   - `test` -> `./.make/test.sh`
-  - `run` -> `./.make/run.sh`
+  - `run` -> `./.make/run.sh` (server defaults `--settings` to `<repo>/demo/data/denali-settings.json` and `--log` to `<repo>/demo/logs/denali.log` unless passed)
   - `lint` -> `go vet ./...`
   - `fmt` -> `go fmt ./...`
   - `quality` -> `fmt lint`
@@ -60,7 +60,7 @@ From [000-constitution.md](000-constitution.md):
   - `TestParseStartsWithoutAPrinter` — default `Parse(nil)` succeeds with expected default `Interval` (`1s`), `Service` (`"PrintControlAgent"`), `Listen` (`"127.0.0.1:8080"`), `Admin` (`"127.0.0.1:8081"`).
   - `TestParseRejectsPrinterFlags` — `--virtual`, `--real`, `--printer` return errors.
   - `TestParse` — explicit `--listen`, `--admin`, `--settings`, `--interval`, `--log`, `--service` flags override defaults; equal `--listen` and `--admin` fails; `--interval 0s` fails; empty `--service` fails.
-  - `TestParseDemoAlone` — `--demo` walks parent directories to locate `demo.json` and defaults settings/log to `<demo-dir>/demo-data/`.
+  - `TestParseDemoAlone` — `--demo` walks parent directories to locate `demo.json` and defaults settings/log to `<demo-dir>/demo/data/` and `<demo-dir>/demo/logs/`.
   - `TestHelpOmitsDemoAndPrinters` — `writeUsage` output contains `--listen`, `--admin`, `--settings`, `--interval`, `--log`, `--service` and omits `demo`, `virtual`, `real`.
   - `TestParseHelpIsFlagError` — `--help` returns `flag.ErrHelp`.
 - `server/server/internal/logging/logging_test.go`:

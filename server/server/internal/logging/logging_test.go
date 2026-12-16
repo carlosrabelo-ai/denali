@@ -69,3 +69,25 @@ func TestSetupStderrOnly(t *testing.T) {
 		t.Fatalf("Setup(\"-\") created unexpected file: %v", err)
 	}
 }
+
+func TestSetupCreatesNestedParentDir(t *testing.T) {
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	path := filepath.Join(t.TempDir(), "nested", "logs", "denali.log")
+
+	closer, err := Setup(path)
+	if err != nil {
+		t.Fatalf("Setup(%q) error: %v", path, err)
+	}
+	log.Print("nested-line")
+	if err := closer.Close(); err != nil {
+		t.Fatalf("Close error: %v", err)
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read nested log file: %v", err)
+	}
+	if !strings.Contains(string(raw), "nested-line") {
+		t.Fatalf("unexpected log contents:\n%s", string(raw))
+	}
+}

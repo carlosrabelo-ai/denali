@@ -22,7 +22,7 @@ From [000-constitution.md](000-constitution.md):
 
 - **`LICENSE`**: Standard MIT license text.
 - **`README.md`** and **`README-PT.md`**: Concise bilingual stubs containing only the project name (`Denali`), a one-line purpose statement, build/test commands (`make build`, `make test`, `make quality`), and a pointer to the MIT license. Full product narrative and `docs/` guides wait for `013`.
-- **`.gitignore` (root)**: Contains `SECRETS` (`demo-data/`, `.env`, `.env.*`, `!.env.example`, `*.key`, `*.pem`, `credentials.json`), `EDITORS` (`.vscode/`, `.idea/`, `*.swp`, `*.swo`, `*~`), and `OS` (`.DS_Store`, `Thumbs.db`).
+- **`.gitignore` (root)**: Contains `SECRETS` (`demo/`, `.env`, `.env.*`, `!.env.example`, `*.key`, `*.pem`, `credentials.json`), `EDITORS` (`.vscode/`, `.idea/`, `*.swp`, `*.swo`, `*~`), and `OS` (`.DS_Store`, `Thumbs.db`).
 - **`server/.gitignore`** and **`client/.gitignore`**: Go-specific ignores (`bin/*`, `!bin/.gitkeep`, `/denali` or `/denali-client`, `*.exe`, `denali.log`, `denali-settings.json`, `coverage.out`, `coverage.html`).
 - **`demo.json`**: Sample school fixture at the repository root:
   ```json
@@ -69,7 +69,7 @@ type Roots struct {
 - `Setup(path string) (io.Closer, error)`:
   - Calls `log.SetFlags(log.LstdFlags)`.
   - If `path == ""` or `path == "-"`, sets `log.SetOutput(os.Stderr)` and returns a no-op `io.Closer` and `nil`.
-  - Otherwise opens `path` with `os.O_APPEND|os.O_CREATE|os.O_WRONLY` and mode `0o644`; on failure returns `fmt.Errorf("open log %s: %w", path, err)`.
+  - Otherwise ensures the parent directory exists (`0o700`) and opens `path` with `os.O_APPEND|os.O_CREATE|os.O_WRONLY` and mode `0o644`; on failure returns `fmt.Errorf("open log %s: %w", path, err)`.
   - Sets `log.SetOutput(io.MultiWriter(os.Stderr, file))` and returns `file, nil`.
 
 ### 4. Demo Fixture Discovery (`server/server/internal/demo`)
@@ -128,7 +128,7 @@ type Config struct {
   - Strips `--demo` and `-demo` from `args` before `fs.Parse`.
   - Rejects positional arguments with `fmt.Errorf("unexpected argument %q", fs.Arg(0))`.
   - Does NOT expose printer-selection flags (`--virtual`, `--real`, `--printer`) or `--demo` in `writeUsage`, which formats flags as `"  --%s\n        %s (default %q)\n"`.
-  - When `Demo` is true: locates `demo.json` via `demo.Find("")`; sets `dataDir := filepath.Join(filepath.Dir(found), "demo-data")`; if `--settings` was not explicitly passed, sets `SettingsPath` to `<dataDir>/denali-settings.json`; if `--log` was not explicitly passed, sets `LogPath` to `<dataDir>/denali.log`; ensures `dataDir` exists with `0o700` when either default applies.
+  - When `Demo` is true: locates `demo.json` via `demo.Find("")`; sets `dataDir := filepath.Join(filepath.Dir(found), "demo", "data")` and `logsDir := filepath.Join(filepath.Dir(found), "demo", "logs")`; if `--settings` was not explicitly passed, creates `dataDir` (`0o700`) and sets `SettingsPath` to `<dataDir>/denali-settings.json`; if `--log` was not explicitly passed, creates `logsDir` (`0o700`) and sets `LogPath` to `<logsDir>/denali.log`.
   - Validation errors:
     - `*interval <= 0` -> `"the interval must be greater than zero"`
     - `*service == ""` -> `"set the service name with --service"`

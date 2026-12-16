@@ -125,7 +125,7 @@ type Queue interface {
 - `server/server/internal/hold/hold_test.go`: `TestClassify`, `TestClassifyForgetsJobsThatLeaveTheQueue`.
 - `server/server/internal/agent/agent_test.go`: `TestPollPausesAndNotifiesOnce`, `TestPollReportsJobAlreadyPaused`, `TestPollRetriesWhenPauseFails`, `TestPollPublishesHeldJobs`, `TestPollSkipsSpoolingJobs`, `TestPollForwardsAllowedJob`, `TestPollHoldsWhenForwardFails`, `TestResetHandlesTheSameJobAgain`, `TestRunRejectsZeroInterval`.
 - `server/server/internal/stamp/stamp_test.go` (`TestFormat`) and `server/server/internal/settings/settings_test.go` (`TestRoundTrip`, `TestApplyInitial`, `TestPageURL`, `TestLoadMissing`).
-- Human checkpoint: `make build && ./server/bin/denali --demo --log -` starts the hold server, writes `demo-data/denali-settings.json` (`0600`), logs `[HELD]` lines for `demo.json`, and stops cleanly on Ctrl+C; when given a CUPS queue in `denali-settings.json`, `denali` polls real CUPS jobs and holds them.
+- Human checkpoint: `make build && ./server/bin/denali --demo --log -` starts the hold server, writes `demo/data/denali-settings.json` (`0600`), logs `[HELD]` lines for `demo.json`, and stops cleanly on Ctrl+C; when given a CUPS queue in `denali-settings.json`, `denali` polls real CUPS jobs and holds them.
 - `make test && make quality` pass.
 
 ## Out of scope
