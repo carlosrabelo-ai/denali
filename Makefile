@@ -2,7 +2,7 @@ MAKEFLAGS += --no-print-directory
 
 .DEFAULT_GOAL := help
 
-.PHONY: build build-linux build-windows clean fmt help lint quality run-client run-server test
+.PHONY: build build-linux build-windows clean fmt help lint quality run-client run-server run-server-demo test
 
 help: ## Show available targets
 	@echo "denali - Available targets"
@@ -39,8 +39,11 @@ clean: ## Remove build artifacts
 	@$(MAKE) -C server clean
 	@$(MAKE) -C client clean
 
-run-server: ## Build and run the Linux server (pass flags via ARGS="...")
+run-server: ## Build and run the Linux server using dev/ (pass flags via ARGS="...")
 	@ARGS="$(ARGS)" ./server/.make/run.sh
+
+run-server-demo: ## Build and run the Linux server in --demo mode using dev/
+	@ARGS="--demo $(ARGS)" ./server/.make/run.sh
 
 run-client: ## Build and run the Linux client (pass flags via ARGS="...")
 	@ARGS="$(ARGS)" ./client/.make/run.sh

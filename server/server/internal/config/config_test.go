@@ -113,8 +113,8 @@ func TestParseDemoAlone(t *testing.T) {
 	if cfg.DemoPath != demoFile {
 		t.Fatalf("DemoPath = %q, want %q", cfg.DemoPath, demoFile)
 	}
-	wantDataDir := filepath.Join(root, "demo", "data")
-	wantLogsDir := filepath.Join(root, "demo", "logs")
+	wantDataDir := filepath.Join(root, "dev", "data")
+	wantLogsDir := filepath.Join(root, "dev", "logs")
 	if cfg.SettingsPath != filepath.Join(wantDataDir, "denali-settings.json") {
 		t.Fatalf("SettingsPath = %q, want inside %q", cfg.SettingsPath, wantDataDir)
 	}

@@ -18,7 +18,8 @@ The repository is a Go monorepo organized according to **skeleton-monorepo** and
 | Directory / File | Role |
 | --- | --- |
 | `Makefile` | Root orchestrator delegating `build` (`build-linux` + `build-windows`), `build-linux`, `build-windows`, `test`, `fmt`, `lint`, `quality`, and `clean` to components (`002`) |
-| `.gitignore` | Root ignores (`SECRETS` including `demo/`, `EDITORS`, `OS`) (`001`) |
+| `.gitignore` | Root ignores (`SECRETS` including `dev/`, `EDITORS`, `OS`) (`001`) |
+| `denali-settings.example.json` | Example server configuration template copied into local `dev/data/` on `make run-server` |
 | `LICENSE` | MIT project license (required from `001` first commit) |
 | `README.md` | English project overview (stub in `001`; full depth in `013`) |
 | `README-PT.md` | Brazilian Portuguese overview (stub in `001`; full depth in `013`) |
@@ -94,7 +95,7 @@ The repository is a Go monorepo organized according to **skeleton-monorepo** and
 - **Windows**: Configuration and data files live next to the `denali.exe` executable (`os.Executable()` directory).
 - **Linux**: Configuration lives in `/etc/denali`; data lives in `/var/lib/denali`.
 - **`--settings <path>` override**: Both `Config` and `Data` directories resolve to `filepath.Dir(settingsPath)`.
-- **`--demo` override**: Unless `--settings` or `--log` is explicitly passed, `denali-settings.json` lives in `<dir-of-demo.json>/demo/data/` and `denali.log` lives in `<dir-of-demo.json>/demo/logs/` (created `0700`).
+- **`--demo` override**: Unless `--settings` or `--log` is explicitly passed, `denali-settings.json` lives in `<dir-of-demo.json>/dev/data/` and `denali.log` lives in `<dir-of-demo.json>/dev/logs/` (created `0700`).
 - **Directories**: Created with mode `0700`.
 - **Atomic JSON Writes**: `denali-accounts.json`, `denali-blocks.json`, and `denali-quotas.json` write to `<path>.tmp` with mode `0600` and rename into place.
 

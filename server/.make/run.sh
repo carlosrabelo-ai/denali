@@ -4,8 +4,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_DIR="$(cd "$ROOT_DIR/.." && pwd)"
-DEV_DATA="$REPO_DIR/demo/data"
-DEV_LOGS="$REPO_DIR/demo/logs"
+DEV_DATA="$REPO_DIR/dev/data"
+DEV_LOGS="$REPO_DIR/dev/logs"
+EXAMPLE_SETTINGS="$REPO_DIR/denali-settings.example.json"
 
 CMD_ARGS=()
 if [ -n "${ARGS:-}" ]; then
@@ -39,7 +40,12 @@ if [ "$has_help" = false ]; then
   if [ "$has_settings" = false ]; then
     mkdir -p "$DEV_DATA"
     chmod 700 "$DEV_DATA"
-    RUN_ARGS+=(--settings "$DEV_DATA/denali-settings.json")
+    DEV_SETTINGS="$DEV_DATA/denali-settings.json"
+    if [ ! -e "$DEV_SETTINGS" ] && [ -f "$EXAMPLE_SETTINGS" ]; then
+      cp "$EXAMPLE_SETTINGS" "$DEV_SETTINGS"
+      chmod 600 "$DEV_SETTINGS"
+    fi
+    RUN_ARGS+=(--settings "$DEV_SETTINGS")
   fi
   if [ "$has_log" = false ]; then
     mkdir -p "$DEV_LOGS"

@@ -20,7 +20,7 @@ From [000-constitution.md](000-constitution.md):
 ### 1. Root Orchestrator (`Makefile`)
 
 - Sets `MAKEFLAGS += --no-print-directory` and `.DEFAULT_GOAL := help`.
-- `.PHONY: build build-linux build-windows clean fmt help lint quality run-client run-server test`
+- `.PHONY: build build-linux build-windows clean fmt help lint quality run-client run-server run-server-demo test`
 - Targets with `## ` self-documenting help:
   - `help`: prints `"denali - Available targets"` and sorted `target  description` lines.
   - `build`: depends on `build-linux build-windows` and builds both Linux and Windows binaries.
@@ -32,17 +32,19 @@ From [000-constitution.md](000-constitution.md):
   - `quality`: depends on `fmt lint`.
   - `clean`: runs `$(MAKE) -C server clean` and `$(MAKE) -C client clean`.
   - `run-client`: runs `ARGS="$(ARGS)" ./client/.make/run.sh`.
-  - `run-server`: runs `ARGS="$(ARGS)" ./server/.make/run.sh`.
+  - `run-server`: runs `ARGS="$(ARGS)" ./server/.make/run.sh` (using `dev/`).
+  - `run-server-demo`: runs `ARGS="--demo $(ARGS)" ./server/.make/run.sh` (using `dev/`).
 
 ### 2. Component Makefiles and `.make/` Scripts
 
 - `server/Makefile` (`BINARY_NAME := denali`) and `client/Makefile` (`BINARY_NAME := denali-client`):
-  - `.PHONY: build build-linux build-windows clean fmt help install install-system lint quality run test uninstall uninstall-system`
+  - `.PHONY`: `build build-linux build-windows clean fmt help install install-system lint quality run test uninstall uninstall-system` (plus `run-demo` in `server/Makefile`)
   - `build` -> depends on `build-linux build-windows`
   - `build-linux` -> `./.make/build-linux.sh`
   - `build-windows` -> `./.make/build-windows.sh`
   - `test` -> `./.make/test.sh`
-  - `run` -> `./.make/run.sh` (server defaults `--settings` to `<repo>/demo/data/denali-settings.json` and `--log` to `<repo>/demo/logs/denali.log` unless passed)
+  - `run` -> `./.make/run.sh` (server defaults `--settings` to `<repo>/dev/data/denali-settings.json` seeded from `denali-settings.example.json` (`0600`) and `--log` to `<repo>/dev/logs/denali.log` unless passed)
+  - `run-demo` (`server/Makefile`) -> `ARGS="--demo $(ARGS)" ./.make/run.sh` (uses `dev/data/` and `dev/logs/`)
   - `lint` -> `go vet ./...`
   - `fmt` -> `go fmt ./...`
   - `quality` -> `fmt lint`
@@ -60,7 +62,7 @@ From [000-constitution.md](000-constitution.md):
   - `TestParseStartsWithoutAPrinter` — default `Parse(nil)` succeeds with expected default `Interval` (`1s`), `Service` (`"PrintControlAgent"`), `Listen` (`"127.0.0.1:8080"`), `Admin` (`"127.0.0.1:8081"`).
   - `TestParseRejectsPrinterFlags` — `--virtual`, `--real`, `--printer` return errors.
   - `TestParse` — explicit `--listen`, `--admin`, `--settings`, `--interval`, `--log`, `--service` flags override defaults; equal `--listen` and `--admin` fails; `--interval 0s` fails; empty `--service` fails.
-  - `TestParseDemoAlone` — `--demo` walks parent directories to locate `demo.json` and defaults settings/log to `<demo-dir>/demo/data/` and `<demo-dir>/demo/logs/`.
+  - `TestParseDemoAlone` — `--demo` walks parent directories to locate `demo.json` and defaults settings/log to `<demo-dir>/dev/data/` and `<demo-dir>/dev/logs/`.
   - `TestHelpOmitsDemoAndPrinters` — `writeUsage` output contains `--listen`, `--admin`, `--settings`, `--interval`, `--log`, `--service` and omits `demo`, `virtual`, `real`.
   - `TestParseHelpIsFlagError` — `--help` returns `flag.ErrHelp`.
 - `server/server/internal/logging/logging_test.go`:

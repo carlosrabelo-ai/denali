@@ -1,0 +1,10 @@
+{
+  "virtual": "",
+  "real": "",
+  "listen": "127.0.0.1:8080",
+  "admin_listen": "127.0.0.1:8081",
+  "station_password": "denali",
+  "admin_password": "denali",
+  "language": "en",
+  "date_format": "iso"
+}

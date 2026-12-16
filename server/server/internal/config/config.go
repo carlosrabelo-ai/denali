@@ -70,9 +70,9 @@ func Parse(args []string) (Config, error) {
 			return Config{}, err
 		}
 		demoPath = found
-		demoDir := filepath.Join(filepath.Dir(found), "demo")
-		dataDir := filepath.Join(demoDir, "data")
-		logsDir := filepath.Join(demoDir, "logs")
+		devDir := filepath.Join(filepath.Dir(found), "dev")
+		dataDir := filepath.Join(devDir, "data")
+		logsDir := filepath.Join(devDir, "logs")
 		if !settingsSet {
 			if err := os.MkdirAll(dataDir, 0o700); err != nil {
 				return Config{}, err

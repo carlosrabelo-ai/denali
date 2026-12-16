@@ -2,7 +2,7 @@ MAKEFLAGS += --no-print-directory
 
 .DEFAULT_GOAL := help
 
-.PHONY: build build-linux build-windows clean fmt help install install-system lint quality run test uninstall uninstall-system
+.PHONY: build build-linux build-windows clean fmt help install install-system lint quality run run-demo test uninstall uninstall-system
 
 BINARY_NAME := denali
 
@@ -26,8 +26,11 @@ build-windows: ## Cross-compile the Windows Server 2008 R2 binary
 test: ## Run tests
 	@./.make/test.sh
 
-run: ## Build and run the Linux binary (pass flags via ARGS="...")
+run: ## Build and run the Linux binary using dev/ (pass flags via ARGS="...")
 	@ARGS="$(ARGS)" ./.make/run.sh
+
+run-demo: ## Build and run the Linux binary in --demo mode using dev/
+	@ARGS="--demo $(ARGS)" ./.make/run.sh
 
 lint: ## Run linter
 	@go vet ./...
