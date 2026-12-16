@@ -185,7 +185,7 @@ Check a box only in the change that implements that task. One change implements 
 
 - [x] 001.1 Bootstrap root files — create `LICENSE`, `README.md` stub, `README-PT.md` stub, root `.gitignore`, component `.gitignore` files, and `demo.json`, verified by file presence and valid JSON in `demo.json`.
 - [x] 001.2 Initialize Go modules — create `server/go.mod` and `client/go.mod` pinned to `go 1.20` with required module paths.
-- [ ] 001.3 Server platform paths — implement `server/server/internal/paths/{paths,paths_other,paths_windows}.go`, verified by `go vet ./server/internal/paths`.
+- [x] 001.3 Server platform paths — implement `server/server/internal/paths/{paths,paths_other,paths_windows}.go`, verified by `go vet ./server/internal/paths`.
 - [ ] 001.4 Server logging setup — implement `server/server/internal/logging/logging.go`, verified by `go vet ./server/internal/logging`.
 - [ ] 001.5 Demo loader and server CLI config — implement `server/server/internal/demo/demo.go` and `server/server/internal/config/config.go` with `--demo` discovery and flag validation, verified by `go build ./server/cmd/denali`.
 - [ ] 001.6 Server skeleton binary — create `server/server/cmd/denali/main.go` wiring flag parsing and logging setup, verified by `./bin/denali --help` and `./bin/denali --demo --log -`.
