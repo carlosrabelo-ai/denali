@@ -36,7 +36,7 @@ Gates:
 | 001 | `done` | 000 | [Foundation](001-foundation.md) |
 | 002 | `done` | 001 | [Test infrastructure](002-test-infrastructure.md) |
 | 003 | `done` | 001, 002 | [Print queue and hold server](003-print-queue-and-hold-server.md) |
-| 004 | `implementing` | 002, 003 | [Release station and forwarding](004-release-station-and-forwarding.md) |
+| 004 | `done` | 002, 003 | [Release station and forwarding](004-release-station-and-forwarding.md) |
 | 005 | `draft` | 002, 003, 004 | [Printer administration and live settings](005-printer-admin-and-live-settings.md) |
 | 006 | `draft` | 002, 003, 004, 005 | [Windows spooler and service](006-windows-spooler-and-service.md) |
 | 007 | `draft` | 002, 003, 004, 005 | [Directory sync and automatic release](007-directory-sync-and-auto-release.md) |
