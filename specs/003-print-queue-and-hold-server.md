@@ -1,6 +1,6 @@
 # 003 — Print queue and hold server
 
-- Status: `implementing`
+- Status: `done`
 - Depends on: `001, 002`
 
 ## Goal
@@ -144,4 +144,4 @@ Check a box only in the change that implements that task. One change implements 
 - [x] 003.3 Spool queues and Linux CUPS opener — implement `server/server/internal/spool/{queue,memory,idle,follow,open_other}.go` and `follow_test.go`, verified by `go test -v ./server/internal/spool`.
 - [x] 003.4 Hold tracker, log notifier, and polling agent — implement `hold/hold.go`, `notify/notify.go`, `agent/agent.go`, and their unit tests (`hold_test.go`, `agent_test.go`), verified by `go test -v ./server/internal/hold ./server/internal/agent`.
 - [x] 003.5 Date formatting and settings store — implement `stamp/stamp.go`, `settings/settings.go`, `stamp_test.go`, and `settings_test.go`, verified by `go test -v ./server/internal/stamp ./server/internal/settings`.
-- [ ] 003.6 Wire live CUPS and demo hold server — implement initial `station.Run` and `cmd/denali/run_other.go` updating `cmd/denali/main.go`, verified by running `./server/bin/denali --demo --log -` and `make test && make quality`.
+- [x] 003.6 Wire live CUPS and demo hold server — implement initial `station.Run` and `cmd/denali/run_other.go` updating `cmd/denali/main.go`, verified by running `./server/bin/denali --demo --log -` and `make test && make quality`.

@@ -8,31 +8,32 @@ import (
 	"os"
 
 	"github.com/carlosrabelo/denali/server/server/internal/config"
-	"github.com/carlosrabelo/denali/server/server/internal/demo"
 	"github.com/carlosrabelo/denali/server/server/internal/logging"
 )
 
 func main() {
+	os.Exit(runMain())
+}
+
+func runMain() int {
 	cfg, err := config.Parse(os.Args[1:])
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			os.Exit(0)
+			return 0
 		}
 		fmt.Fprintf(os.Stderr, "denali: %v\n", err)
-		os.Exit(2)
+		return 2
 	}
 	closer, err := logging.Setup(cfg.LogPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "denali: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	defer closer.Close()
-	if cfg.Demo {
-		sample, err := demo.Load(cfg.DemoPath)
-		if err != nil {
-			log.Fatal(err)
-		}
-		log.Printf("demo queue %s -> %s from %s", sample.Virtual, sample.Real, cfg.DemoPath)
+
+	if err := run(cfg); err != nil {
+		log.Printf("denali: %v", err)
+		return 1
 	}
-	log.Printf("station at http://%s | administration at http://%s", cfg.Listen, cfg.Admin)
+	return 0
 }
