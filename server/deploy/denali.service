@@ -1,0 +1,14 @@
+[Unit]
+Description=Denali print release server
+After=network-online.target cups.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/denali --listen 0.0.0.0:8080
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
