@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/carlosrabelo/denali/server/server/internal/job"
 )
 
 // Account is one sample teacher account.
@@ -71,4 +73,24 @@ func Load(path string) (File, error) {
 		return File{}, fmt.Errorf("demo.json: %w", err)
 	}
 	return file, nil
+}
+
+// QueueJobs converts the fixture jobs into spooler jobs.
+func (f File) QueueJobs() []job.Job {
+	out := make([]job.Job, 0, len(f.Jobs))
+	for _, item := range f.Jobs {
+		status := job.StatusPaused
+		if item.Spooling {
+			status = job.StatusSpooling
+		}
+		out = append(out, job.Job{
+			ID:         item.ID,
+			User:       item.User,
+			Machine:    item.Machine,
+			Document:   item.Document,
+			TotalPages: item.Pages,
+			Status:     status,
+		})
+	}
+	return out
 }
