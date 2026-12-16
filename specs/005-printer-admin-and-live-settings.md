@@ -1,6 +1,6 @@
 # 005 — Printer administration and live settings
 
-- Status: `draft`
+- Status: `implementing`
 - Depends on: `002, 003, 004`
 
 ## Goal
@@ -77,7 +77,7 @@ type Binder interface {
 
 Check a box only in the change that implements that task. One change implements one task and stops. Set this spec to `done` in [INDEX.md](INDEX.md) only when every box is checked. Prefer one git commit per task. Keep each task atomic — do not join independent deliverables with "and".
 
-- [ ] 005.1 Localization keys for Printers and Access (`i18n`) — add `page.printers`, `page.access`, `printers.*`, `shared.*`, `access.*`, `notice.printers`, `notice.access` to `en.json` and `pt.json`, verified by `go test -v ./server/internal/i18n`.
+- [x] 005.1 Localization keys for Printers and Access (`i18n`) — add `page.printers`, `page.access`, `printers.*`, `shared.*`, `access.*`, `notice.printers`, `notice.access` to `en.json` and `pt.json`, verified by `go test -v ./server/internal/i18n`.
 - [ ] 005.2 Administration auth and base HTML shell (`admin`) — implement `server/server/internal/admin/auth.go` (`owner` login, 12h cookie, CSRF) and `admin.html` shell with Printers and Access tabs, verified by `go vet ./server/internal/admin`.
 - [ ] 005.3 Printers and Access handlers (`admin`) — implement `server/server/internal/admin/admin.go` (`show`, `savePrinters`, `saveAccess`, `rebind`) and `admin_test.go`, verified by `go test -v ./server/internal/admin`.
 - [ ] 005.4 Dual `webHost` and live rebind in `station.Run` — add `webHost` and `addressBinder` to `server/server/internal/station/station.go` serving both `--listen` and `--admin`, verified by signing into `:8081` and `:8080` in `--demo` and `make test && make quality`.
