@@ -62,3 +62,20 @@ func TestCatalogsMatch(t *testing.T) {
 		}
 	}
 }
+
+func TestReasonKeys(t *testing.T) {
+	reasons := []string{
+		"reason.blocked",
+		"reason.unsynced",
+		"reason.missing",
+		"reason.disabled",
+		"reason.quota",
+	}
+	for _, lang := range []string{"en", "pt"} {
+		for _, key := range reasons {
+			if got := T(lang, key); got == "" || got == key {
+				t.Fatalf("T(%q, %q) = %q, want translated label", lang, key, got)
+			}
+		}
+	}
+}

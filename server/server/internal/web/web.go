@@ -83,6 +83,7 @@ type heldRow struct {
 	Pages    uint32
 	HeldAt   string
 	Spooling bool
+	Note     string
 }
 
 type eventRow struct {
@@ -216,6 +217,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 			Pages:    entry.Job.TotalPages,
 			HeldAt:   stamp.Format(dateKey, entry.HeldAt),
 			Spooling: entry.Job.Spooling(),
+			Note:     reasonLabel(lang, entry.Note),
 		})
 	}
 
@@ -355,4 +357,16 @@ func buildLabels(lang string) pageLabels {
 func writeTextError(w http.ResponseWriter, status int, msg string) {
 	w.WriteHeader(status)
 	fmt.Fprintln(w, msg)
+}
+
+func reasonLabel(lang, note string) string {
+	if note == "" {
+		return ""
+	}
+	key := "reason." + note
+	label := i18n.T(lang, key)
+	if label == key {
+		return note
+	}
+	return label
 }

@@ -317,3 +317,61 @@ func TestPasswordGatesTheStation(t *testing.T) {
 		t.Fatalf("GET / after logout = (%d, %q), want 303 /login", resp.StatusCode, resp.Header.Get("Location"))
 	}
 }
+
+func TestHomeRendersReasonTag(t *testing.T) {
+	heldJob := job.Job{
+		ID:         1044,
+		Printer:    "Denali",
+		User:       "direcao",
+		Machine:    "DIR-02",
+		Document:   "comunicado.docx",
+		TotalPages: 1,
+		Status:     job.StatusPaused,
+	}
+	spoolJob := job.Job{
+		ID:         1045,
+		Printer:    "Denali",
+		User:       "maria",
+		Machine:    "LAB-01",
+		Document:   "aula.pdf",
+		TotalPages: 0,
+		Status:     job.StatusSpooling,
+	}
+	q := spool.NewMemory(heldJob, spoolJob)
+	board := desk.New("Denali")
+	board.Sync([]job.Job{heldJob, spoolJob})
+	board.SetNotes(map[uint32]string{1044: "disabled"})
+
+	lang := "en"
+	srv := New(q, board)
+	srv.UsePassword(func() string { return "denali" })
+	srv.UseLanguage(func() string { return lang })
+	ts, client := newTestClient(t, srv)
+
+	signIn(t, client, ts.URL, "denali")
+
+	resp, err := client.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatalf("GET / (en) error = %v", err)
+	}
+	body := readBody(t, resp)
+	if !strings.Contains(body, `<span class="tag warn">Account disabled</span>`) {
+		t.Fatalf("expected English reason tag in HTML:\n%s", body)
+	}
+	if !strings.Contains(body, `<span class="tag">Receiving</span>`) {
+		t.Fatalf("expected English receiving tag in HTML:\n%s", body)
+	}
+
+	lang = "pt"
+	resp, err = client.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatalf("GET / (pt) error = %v", err)
+	}
+	body = readBody(t, resp)
+	if !strings.Contains(body, `<span class="tag warn">Conta desativada</span>`) {
+		t.Fatalf("expected Portuguese reason tag in HTML:\n%s", body)
+	}
+	if !strings.Contains(body, `<span class="tag">Recebendo</span>`) {
+		t.Fatalf("expected Portuguese receiving tag in HTML:\n%s", body)
+	}
+}
