@@ -2,7 +2,7 @@ MAKEFLAGS += --no-print-directory
 
 .DEFAULT_GOAL := help
 
-.PHONY: build build-linux build-windows clean fmt help lint quality test
+.PHONY: build build-linux build-windows clean fmt help lint quality run-client run-server test
 
 help: ## Show available targets
 	@echo "denali - Available targets"
@@ -38,3 +38,9 @@ quality: fmt lint ## Format and vet both components
 clean: ## Remove build artifacts
 	@$(MAKE) -C server clean
 	@$(MAKE) -C client clean
+
+run-server: ## Build and run the Linux server (pass flags via ARGS="...")
+	@ARGS="$(ARGS)" ./server/.make/run.sh
+
+run-client: ## Build and run the Linux client (pass flags via ARGS="...")
+	@ARGS="$(ARGS)" ./client/.make/run.sh

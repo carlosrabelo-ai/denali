@@ -20,7 +20,7 @@ From [000-constitution.md](000-constitution.md):
 ### 1. Root Orchestrator (`Makefile`)
 
 - Sets `MAKEFLAGS += --no-print-directory` and `.DEFAULT_GOAL := help`.
-- `.PHONY: build build-linux build-windows clean fmt help lint quality test`
+- `.PHONY: build build-linux build-windows clean fmt help lint quality run-client run-server test`
 - Targets with `## ` self-documenting help:
   - `help`: prints `"denali - Available targets"` and sorted `target  description` lines.
   - `build`: depends on `build-linux build-windows` and builds both Linux and Windows binaries.
@@ -31,15 +31,18 @@ From [000-constitution.md](000-constitution.md):
   - `lint`: runs `$(MAKE) -C server lint` and `$(MAKE) -C client lint`.
   - `quality`: depends on `fmt lint`.
   - `clean`: runs `$(MAKE) -C server clean` and `$(MAKE) -C client clean`.
+  - `run-client`: runs `ARGS="$(ARGS)" ./client/.make/run.sh`.
+  - `run-server`: runs `ARGS="$(ARGS)" ./server/.make/run.sh`.
 
 ### 2. Component Makefiles and `.make/` Scripts
 
 - `server/Makefile` (`BINARY_NAME := denali`) and `client/Makefile` (`BINARY_NAME := denali-client`):
-  - `.PHONY: build build-linux build-windows clean fmt help install install-system lint quality test uninstall uninstall-system`
+  - `.PHONY: build build-linux build-windows clean fmt help install install-system lint quality run test uninstall uninstall-system`
   - `build` -> depends on `build-linux build-windows`
   - `build-linux` -> `./.make/build-linux.sh`
   - `build-windows` -> `./.make/build-windows.sh`
   - `test` -> `./.make/test.sh`
+  - `run` -> `./.make/run.sh`
   - `lint` -> `go vet ./...`
   - `fmt` -> `go fmt ./...`
   - `quality` -> `fmt lint`

@@ -2,7 +2,7 @@ MAKEFLAGS += --no-print-directory
 
 .DEFAULT_GOAL := help
 
-.PHONY: build build-linux build-windows clean fmt help install install-system lint quality test uninstall uninstall-system
+.PHONY: build build-linux build-windows clean fmt help install install-system lint quality run test uninstall uninstall-system
 
 BINARY_NAME := denali-client
 
@@ -25,6 +25,9 @@ build-windows: ## Cross-compile the Windows binary
 
 test: ## Run tests
 	@./.make/test.sh
+
+run: ## Build and run the Linux binary (pass flags via ARGS="...")
+	@ARGS="$(ARGS)" ./.make/run.sh
 
 lint: ## Run linter
 	@go vet ./...
