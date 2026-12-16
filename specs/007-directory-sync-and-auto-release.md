@@ -78,6 +78,6 @@ Check a box only in the change that implements that task. One change implements 
 - [x] 007.1 Account normalization (`account`) — implement `server/server/internal/account/account.go` and `account_test.go` (`TestName`, `TestListed`), verified by `go test -v ./server/internal/account`.
 - [x] 007.2 Persistent accounts and blocks stores (`record`) — implement `server/server/internal/record/{jsonfile,accounts,blocks}.go` and tests in `record_test.go`, verified by `go test -v ./server/internal/record`.
 - [x] 007.3 Directory book, memory, and LDAP client (`directory`) — implement `server/server/internal/directory/{directory,book,current,memory,ldap,sync}.go` and `ldap_test.go`, verified by `go test -v ./server/internal/directory`.
-- [ ] 007.4 Policy gate (`gate`) — implement `server/server/internal/gate/gate.go` and `gate_test.go` (`TestAllow`), verified by `go test -v ./server/internal/gate`.
+- [x] 007.4 Policy gate (`gate`) — implement `server/server/internal/gate/gate.go` and `gate_test.go` (`TestAllow`), verified by `go test -v ./server/internal/gate`.
 - [ ] 007.5 Reason tags on release station (`i18n`, `web`) — add `reason.*` keys to `en.json`/`pt.json` and render `Entry.Note` tag in `web/page.html`, verified by `go test -v ./server/internal/i18n ./server/internal/web`.
 - [ ] 007.6 Wire gate and background sync into `station.Run` — connect `Blocks`, `Book`, `openDirectory`, `Gate`, `agent.Route`, and `syncDirectory`, verified by `./server/bin/denali --demo --log -` auto-forwarding `maria`/`joao.souza` and `make test && make quality`.
