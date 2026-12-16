@@ -86,7 +86,7 @@ type Catalog interface {
 Check a box only in the change that implements that task. One change implements one task and stops. Set this spec to `done` in [INDEX.md](INDEX.md) only when every box is checked. Prefer one git commit per task. Keep each task atomic — do not join independent deliverables with "and".
 
 - [x] 004.1 Printer catalog and Linux CUPS catalog (`printers`) — implement `server/server/internal/printers/{catalog,memory,system_other}.go` and `memory_test.go`, verified by `go test -v ./server/internal/printers`.
-- [ ] 004.2 Station board (`desk`) — implement `server/server/internal/desk/desk.go` and `desk_test.go`, verified by `go test -v ./server/internal/desk`.
+- [x] 004.2 Station board (`desk`) — implement `server/server/internal/desk/desk.go` and `desk_test.go`, verified by `go test -v ./server/internal/desk`.
 - [ ] 004.3 Job forwarder (`forward`) — implement `server/server/internal/forward/forward.go` and `forward_test.go`, verified by `go test -v ./server/internal/forward`.
 - [ ] 004.4 Localization and stylesheet (`i18n`, `ui`) — implement `server/server/internal/i18n/{i18n.go,en.json,pt.json}` (`i18n_test.go`) and `server/server/internal/ui/{ui.go,theme.css}`, verified by `go test -v ./server/internal/i18n`.
 - [ ] 004.5 Release station web UI (`web`) — implement `server/server/internal/web/{web,auth,action}.go`, `page.html`, and `web_test.go`, verified by `go test -v ./server/internal/web`.
