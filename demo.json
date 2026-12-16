@@ -1,0 +1,14 @@
+{
+  "virtual": "Denali",
+  "real": "HP-Sala1",
+  "accounts": [
+    {"user": "maria", "password": "maria", "enabled": true, "display": "Maria"},
+    {"user": "joao.souza", "password": "joao", "enabled": true, "display": "Joao Souza"},
+    {"user": "direcao", "password": "", "enabled": false, "display": "Direcao"}
+  ],
+  "jobs": [
+    {"id": 1042, "user": "maria", "machine": "\\\\LAB-01", "document": "oficio.pdf", "pages": 2, "spooling": false},
+    {"id": 1043, "user": "joao.souza", "machine": "\\\\SEC-14", "document": "lista-chamada.xlsx", "pages": 6, "spooling": false},
+    {"id": 1044, "user": "direcao", "machine": "\\\\DIR-02", "document": "comunicado.docx", "pages": 1, "spooling": true}
+  ]
+}

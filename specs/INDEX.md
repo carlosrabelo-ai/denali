@@ -33,7 +33,7 @@ Gates:
 | Id | Status | Depends on | Spec |
 | --- | --- | --- | --- |
 | 000 | `done` | none | [Constitution](000-constitution.md) |
-| 001 | `draft` | 000 | [Foundation](001-foundation.md) |
+| 001 | `implementing` | 000 | [Foundation](001-foundation.md) |
 | 002 | `draft` | 001 | [Test infrastructure](002-test-infrastructure.md) |
 | 003 | `draft` | 001, 002 | [Print queue and hold server](003-print-queue-and-hold-server.md) |
 | 004 | `draft` | 002, 003 | [Release station and forwarding](004-release-station-and-forwarding.md) |

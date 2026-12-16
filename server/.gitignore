@@ -1,0 +1,16 @@
+# ============================================================================
+# GO
+# ============================================================================
+
+# Directories
+bin/*
+!bin/.gitkeep
+
+# Files
+/denali
+!/denali/
+/denali.exe
+denali.log
+denali-settings.json
+coverage.out
+coverage.html

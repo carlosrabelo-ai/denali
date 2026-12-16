@@ -1,6 +1,6 @@
 # 001 — Foundation
 
-- Status: `draft`
+- Status: `implementing`
 - Depends on: `000`
 
 ## Goal
@@ -183,7 +183,7 @@ type Config struct {
 
 Check a box only in the change that implements that task. One change implements one task and stops. Set this spec to `done` in [INDEX.md](INDEX.md) only when every box is checked. Prefer one git commit per task. Keep each task atomic — do not join independent deliverables with "and".
 
-- [ ] 001.1 Bootstrap root files — create `LICENSE`, `README.md` stub, `README-PT.md` stub, root `.gitignore`, component `.gitignore` files, and `demo.json`, verified by file presence and valid JSON in `demo.json`.
+- [x] 001.1 Bootstrap root files — create `LICENSE`, `README.md` stub, `README-PT.md` stub, root `.gitignore`, component `.gitignore` files, and `demo.json`, verified by file presence and valid JSON in `demo.json`.
 - [ ] 001.2 Initialize Go modules — create `server/go.mod` and `client/go.mod` pinned to `go 1.20` with required module paths.
 - [ ] 001.3 Server platform paths — implement `server/server/internal/paths/{paths,paths_other,paths_windows}.go`, verified by `go vet ./server/internal/paths`.
 - [ ] 001.4 Server logging setup — implement `server/server/internal/logging/logging.go`, verified by `go vet ./server/internal/logging`.
