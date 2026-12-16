@@ -17,7 +17,7 @@ The repository is a Go monorepo organized according to **skeleton-monorepo** and
 
 | Directory / File | Role |
 | --- | --- |
-| `Makefile` | Root orchestrator delegating `build`, `build-windows`, `test`, `fmt`, `lint`, `quality`, and `clean` to components (`002`) |
+| `Makefile` | Root orchestrator delegating `build` (`build-linux` + `build-windows`), `build-linux`, `build-windows`, `test`, `fmt`, `lint`, `quality`, and `clean` to components (`002`) |
 | `.gitignore` | Root ignores (`SECRETS` including `demo-data/`, `EDITORS`, `OS`) (`001`) |
 | `LICENSE` | MIT project license (required from `001` first commit) |
 | `README.md` | English project overview (stub in `001`; full depth in `013`) |
@@ -27,7 +27,7 @@ The repository is a Go monorepo organized according to **skeleton-monorepo** and
 | `docs/` | Bilingual operator and architecture guides (created in `013`) |
 | `server/` | Print-release server Go module (`github.com/carlosrabelo/denali/server`) (`001`) |
 | `server/Makefile` | Server build, test, cross-compile, quality, and install targets (`002`) |
-| `server/.make/` | Server helper scripts (`build.sh`, `build-windows.sh`, `test.sh`, `install.sh`, `uninstall.sh`) (`002`) |
+| `server/.make/` | Server helper scripts (`build-linux.sh`, `build-windows.sh`, `test.sh`, `install.sh`, `uninstall.sh`) (`002`) |
 | `server/bin/` | Compiled server binaries (`denali`, `denali.exe`), git-ignored (`002`) |
 | `server/deploy/denali.service` | Linux systemd service unit (`006`) |
 | `server/server/cmd/denali/` | Server CLI/service entry point (`main.go`, `run_other.go`, `run_windows.go`) (`001`, `003`, `006`) |
@@ -62,7 +62,7 @@ The repository is a Go monorepo organized according to **skeleton-monorepo** and
 | `server/server/internal/web/` | Release station HTTP server, templates, CSRF, and cookie sessions (`004`, `008`, `009`, `010`) |
 | `client/` | Teacher workstation client Go module (`github.com/carlosrabelo/denali/client`) (`001`) |
 | `client/Makefile` | Client build, test, cross-compile, quality, and install targets (`002`) |
-| `client/.make/` | Client helper scripts (`build.sh`, `build-windows.sh`, `test.sh`, `install.sh`, `uninstall.sh`) (`002`) |
+| `client/.make/` | Client helper scripts (`build-linux.sh`, `build-windows.sh`, `test.sh`, `install.sh`, `uninstall.sh`) (`002`) |
 | `client/bin/` | Compiled client binaries (`denali-client`, `denali-client.exe`), git-ignored (`002`) |
 | `client/client/cmd/denali/` | Client entry point (`main.go`) (`001`, `012`) |
 | `client/client/internal/config/` | Client CLI argument validation (no public flags; hidden `--demo`) (`001`, `011`) |
@@ -173,7 +173,7 @@ Behavior is whatever the spec text says. A spec never points to an external repo
 - Unit tests (`go test -v ./...` in `server/` and `client/`) run without requiring external LDAP, CUPS, or Win32 spooler services by using in-memory `Queue`, `Directory`, `Catalog`, and mock `cups.Runner` implementations.
 - Root `make test` runs both `server/.make/test.sh` and `client/.make/test.sh`.
 - Root `make quality` runs `go fmt ./...` and `go vet ./...` on both `server/` and `client/`.
-- `make build-windows` verifies Go 1.20.14 cross-compilation (`GOOS=windows GOARCH=amd64 CGO_ENABLED=0`) for both `denali.exe` and `denali-client.exe`.
+- `make build` runs `build-linux` (`server/.make/build-linux.sh` and `client/.make/build-linux.sh`) and `build-windows` (`server/.make/build-windows.sh` and `client/.make/build-windows.sh`) to verify compilation for both Linux and Windows Server 2008 R2 / Windows 7 (`GOTOOLCHAIN=go1.20.14 GOOS=windows GOARCH=amd64 CGO_ENABLED=0`).
 
 ## Work order
 

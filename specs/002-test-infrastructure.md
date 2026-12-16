@@ -20,10 +20,11 @@ From [000-constitution.md](000-constitution.md):
 ### 1. Root Orchestrator (`Makefile`)
 
 - Sets `MAKEFLAGS += --no-print-directory` and `.DEFAULT_GOAL := help`.
-- `.PHONY: build build-windows clean fmt help lint quality test`
+- `.PHONY: build build-linux build-windows clean fmt help lint quality test`
 - Targets with `## ` self-documenting help:
   - `help`: prints `"denali - Available targets"` and sorted `target  description` lines.
-  - `build`: runs `./server/.make/build.sh` then `./client/.make/build.sh`.
+  - `build`: depends on `build-linux build-windows` and builds both Linux and Windows binaries.
+  - `build-linux`: runs `./server/.make/build-linux.sh` then `./client/.make/build-linux.sh`.
   - `build-windows`: runs `./server/.make/build-windows.sh` then `./client/.make/build-windows.sh`.
   - `test`: runs `./server/.make/test.sh` then `./client/.make/test.sh`.
   - `fmt`: runs `$(MAKE) -C server fmt` and `$(MAKE) -C client fmt`.
@@ -34,8 +35,9 @@ From [000-constitution.md](000-constitution.md):
 ### 2. Component Makefiles and `.make/` Scripts
 
 - `server/Makefile` (`BINARY_NAME := denali`) and `client/Makefile` (`BINARY_NAME := denali-client`):
-  - `.PHONY: build build-windows clean fmt help install install-system lint quality test uninstall uninstall-system`
-  - `build` -> `./.make/build.sh`
+  - `.PHONY: build build-linux build-windows clean fmt help install install-system lint quality test uninstall uninstall-system`
+  - `build` -> depends on `build-linux build-windows`
+  - `build-linux` -> `./.make/build-linux.sh`
   - `build-windows` -> `./.make/build-windows.sh`
   - `test` -> `./.make/test.sh`
   - `lint` -> `go vet ./...`
@@ -44,7 +46,7 @@ From [000-constitution.md](000-constitution.md):
   - `clean` -> `go clean` and `rm -rf bin/`
   - `install` / `install-system` -> `./.make/install.sh` (`SYSTEM=1` for system-wide)
   - `uninstall` / `uninstall-system` -> `./.make/uninstall.sh` (`SYSTEM=1` for system-wide)
-- `.make/build.sh` (`set -euo pipefail`): builds `./server/cmd/denali` -> `server/bin/denali` and `./client/cmd/denali` -> `client/bin/denali-client`.
+- `.make/build-linux.sh` (`set -euo pipefail`): exports `GOOS=linux`, `GOARCH=${GOARCH:-<host>}` and builds `./server/cmd/denali` -> `server/bin/denali` and `./client/cmd/denali` -> `client/bin/denali-client` (or `bin/<binary>-<GOARCH>` when `GOARCH` differs from the host architecture).
 - `.make/build-windows.sh` (`set -euo pipefail`): exports `GOTOOLCHAIN=go1.20.14`, `GOOS=windows`, `GOARCH=${GOARCH:-amd64}`, `CGO_ENABLED=0` and builds `bin/<binary>.exe` (or `bin/<binary>-<GOARCH>.exe` when `GOARCH != amd64`).
 - `.make/test.sh` (`set -euo pipefail`): runs `go test -v ./...` in `ROOT_DIR`.
 - `.make/install.sh` and `.make/uninstall.sh`: install to `$PREFIX/bin`, `/usr/local/bin` (`SYSTEM=1`), or `~/.local/bin` (respecting `SUDO_USER` home when elevated), mode `755`, failing with `"error: missing binary: <path>"` if not built first.
@@ -68,8 +70,8 @@ From [000-constitution.md](000-constitution.md):
 
 ## Acceptance
 
-- Running `make build`, `make test`, and `make quality` from the repository root all exit `0`.
-- `server/bin/denali` and `client/bin/denali-client` binaries exist and are executable.
+- Running `make build-linux`, `make build-windows`, `make build`, `make test`, and `make quality` from the repository root all exit `0`.
+- `server/bin/denali`, `server/bin/denali.exe`, `client/bin/denali-client`, and `client/bin/denali-client.exe` binaries exist.
 - `server/server/internal/config/config_test.go`, `server/server/internal/logging/logging_test.go`, and `client/client/internal/config/config_test.go` tests all pass in `go test -v ./...`.
 
 ## Out of scope
@@ -83,7 +85,7 @@ From [000-constitution.md](000-constitution.md):
 Check a box only in the change that implements that task. One change implements one task and stops. Set this spec to `done` in [INDEX.md](INDEX.md) only when every box is checked. Prefer one git commit per task. Keep each task atomic — do not join independent deliverables with "and".
 
 - [x] 002.1 Root and component Makefiles — create root `Makefile`, `server/Makefile`, and `client/Makefile`, verified by `make help` in root, `server/`, and `client/`.
-- [x] 002.2 Build and test shell scripts — create executable `.make/{build,build-windows,test,install,uninstall}.sh` scripts in `server/` and `client/`, verified by `make build` and `make quality`.
+- [x] 002.2 Build and test shell scripts — create executable `.make/{build-linux,build-windows,test,install,uninstall}.sh` scripts in `server/` and `client/`, verified by `make build` (`build-linux` + `build-windows`) and `make quality`.
 - [x] 002.3 Server config unit tests — add `server/server/internal/config/config_test.go` covering all 6 `Test*` cases, verified by `go test -v ./server/internal/config`.
 - [x] 002.4 Server logging unit tests — add `server/server/internal/logging/logging_test.go` (`TestSetupAppendsToFile`, `TestSetupStderrOnly`), verified by `go test -v ./server/internal/logging`.
 - [x] 002.5 Client config unit tests — add `client/client/internal/config/config_test.go` (`TestParseStartsTheTray`, `TestParseRejectsOptions`, `TestParseDemo`), verified by `make test` from repository root.

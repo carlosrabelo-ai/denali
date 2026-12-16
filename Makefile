@@ -2,7 +2,7 @@ MAKEFLAGS += --no-print-directory
 
 .DEFAULT_GOAL := help
 
-.PHONY: build build-windows clean fmt help lint quality test
+.PHONY: build build-linux build-windows clean fmt help lint quality test
 
 help: ## Show available targets
 	@echo "denali - Available targets"
@@ -11,9 +11,11 @@ help: ## Show available targets
 		| sort \
 		| awk 'BEGIN {FS = ":.*## "} {printf "  %-15s %s\n", $$1, $$2}'
 
-build: ## Build server and client
-	@./server/.make/build.sh
-	@./client/.make/build.sh
+build: build-linux build-windows ## Build server and client for Linux and Windows
+
+build-linux: ## Build server and client for Linux
+	@./server/.make/build-linux.sh
+	@./client/.make/build-linux.sh
 
 build-windows: ## Cross-compile server and client for Windows Server 2008 R2
 	@./server/.make/build-windows.sh

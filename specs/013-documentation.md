@@ -24,9 +24,9 @@ From [000-constitution.md](000-constitution.md):
   - **Highlights**: virtual queue forwarding, AD sync + session release, non-domain credential prompt after server probe, web release station, account blocks + hierarchical day/week/month page quotas, append-only print log + spool retention, Windows + Linux support, EN/PT UI.
   - **Overview**: server + client interaction, synced account book vs live `Authenticate` bind, quota summation, localization model, Go 1.20.14 Windows 6.1 constraint.
   - **Prerequisites**: Go 1.20.14 for Windows builds, Windows print server queues / `NUL:` virtual queue, Linux CUPS requirement, LDAP URL + search base + read-only service account.
-  - **Installation**: `make test`, `make build-windows`, Windows `sc create PrintControlAgent ...` / `sc start`, Linux `make build` + `server/deploy/denali.service` systemd install, `/etc/denali` and `/var/lib/denali` layout, data files table, initial `owner` / `denali` onboarding, client tray usage.
+  - **Installation**: `make test`, `make build` (or `make build-linux` / `make build-windows`), Windows `sc create PrintControlAgent ...` / `sc start`, Linux `make build-linux` + `server/deploy/denali.service` systemd install, `/etc/denali` and `/var/lib/denali` layout, data files table, initial `owner` / `denali` onboarding, client tray usage.
   - **Usage**: runtime log examples, station vs administration isolation, public CLI flag table (omitting `--demo`), release/cancel/forward/quota/block behavior.
-  - **Project Layout**, **Development** (`make build`, `make build-windows`, `make test`, `make quality`), and **License** (MIT linking [LICENSE](../LICENSE)).
+  - **Project Layout**, **Development** (`make build`, `make build-linux`, `make build-windows`, `make test`, `make quality`), and **License** (MIT linking [LICENSE](../LICENSE)).
 
 ### 2. Architecture Guide (`docs/architecture.md`, `docs/architecture-PT.md`)
 

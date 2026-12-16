@@ -99,6 +99,7 @@ type Queue interface {
 - **`Idle`** (`idle.go`): No-op queue returning `nil, nil` on `Jobs` and `nil` on all other methods when no virtual queue is configured.
 - **`Follow`** (`follow.go`): Live-switchable queue wrapper (`NewFollow(name, current, demo, want, open, onSwitch)`, `Pin`, `Use`, `Name`, `Jobs`/`Pause`/`Resume`/`Delete`/`Close`); switches via `open(name)` (defaulting to `spool.Open`) when `!demo`, closes previous queue, logs `"watching queue %s"`, and triggers `onSwitch(name)`.
 - **`open_other.go`** (`//go:build !windows`): `Open(name)` checks `cups.Look()` and returns a `cupsQueue` wrapping `cups.Queue` (also exposing `Move(ctx, id, dest) error`).
+- **`open_windows.go`** (`//go:build windows`): minimal placeholder `Open(name)` returning an explicit `"Windows spooler backend is implemented in a later phase"` error until `006` replaces it with the Win32 spooler, keeping `make build` (`build-linux` + `build-windows`) green.
 
 ### 4. Hold Tracker, Notifier & Polling Agent (`hold`, `notify`, `agent`)
 
@@ -113,7 +114,7 @@ type Queue interface {
 
 - **`stamp`** (`server/server/internal/stamp`): `Key` (`"iso"`, `"dmy"`, `"mdy"`), `Layout` (`"2006-01-02 15:04"`, `"02/01/2006 15:04"`, `"01/02/2006 15:04"`), `Format(key, t)`.
 - **`settings`** (`server/server/internal/settings`): `InitialPassword = "denali"`, full `Settings` struct, `ApplyInitial`, `PageURL`, `Load`, `Save` (`0600`), `Live` (`Open`, `Get`, `Save`).
-- **`station.Run(ctx, cfg)`** (`server/server/internal/station`) + **`cmd/denali/run_other.go`** (`//go:build !windows`):
+- **`station.Run(ctx, cfg)`** (`server/server/internal/station`) + **`cmd/denali/run_other.go`** (`//go:build !windows`) + **`cmd/denali/run_windows.go`** (`//go:build windows` placeholder calling `station.Run` on `os.Interrupt` until `006` adds Windows console/SCM):
   - Loads `demo.json` (in `--demo`), resolves `paths.Roots`, opens `settings.Live` + `ApplyInitial`, opens virtual queue (`Memory` in `--demo`, `Idle` when `Virtual == ""`, else `spool.Open(Virtual)`), logs `"no queue selected"` or `"watching queue %s"`, and runs `agent.Agent` until `os.Interrupt`.
 
 ## Acceptance

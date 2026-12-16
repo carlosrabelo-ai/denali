@@ -2,7 +2,7 @@ MAKEFLAGS += --no-print-directory
 
 .DEFAULT_GOAL := help
 
-.PHONY: build build-windows clean fmt help install install-system lint quality test uninstall uninstall-system
+.PHONY: build build-linux build-windows clean fmt help install install-system lint quality test uninstall uninstall-system
 
 BINARY_NAME := denali-client
 
@@ -15,8 +15,10 @@ help: ## Show available targets
 		| sort \
 		| awk 'BEGIN {FS = ":.*## "} {printf "  %-15s %s\n", $$1, $$2}'
 
-build: ## Build the binary
-	@./.make/build.sh
+build: build-linux build-windows ## Build Linux and Windows binaries
+
+build-linux: ## Build the Linux binary
+	@./.make/build-linux.sh
 
 build-windows: ## Cross-compile the Windows binary
 	@./.make/build-windows.sh
