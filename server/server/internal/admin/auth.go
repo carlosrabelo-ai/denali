@@ -1,0 +1,452 @@
+// Package admin serves the isolated server administration web interface.
+package admin
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	_ "embed"
+	"encoding/hex"
+	"fmt"
+	"html/template"
+	"log"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/carlosrabelo/denali/server/server/internal/config"
+	"github.com/carlosrabelo/denali/server/server/internal/desk"
+	"github.com/carlosrabelo/denali/server/server/internal/i18n"
+	"github.com/carlosrabelo/denali/server/server/internal/printers"
+	"github.com/carlosrabelo/denali/server/server/internal/settings"
+	"github.com/carlosrabelo/denali/server/server/internal/ui"
+)
+
+const (
+	ownerUser     = "owner"
+	sessionCookie = "denali_admin"
+	csrfCookie    = "denali_admin_csrf"
+	sessionLength = 12 * time.Hour
+	maxBodyBytes  = 1 << 16
+)
+
+//go:embed admin.html
+var adminHTML string
+
+var adminTmpl = template.Must(template.New("admin.html").Parse(adminHTML))
+
+// Switcher switches the active virtual print queue live.
+type Switcher interface {
+	Use(name string) error
+}
+
+// Binder rebinds HTTP listeners live when listen addresses change.
+type Binder interface {
+	Listen(addr string) error
+	ListenAdmin(addr string) error
+}
+
+type seat struct {
+	user  string
+	until time.Time
+}
+
+// Server serves HTTP routes for printer and access administration.
+type Server struct {
+	cfg           config.Config
+	live          *settings.Live
+	catalog       printers.Catalog
+	sessionsStore any
+	board         *desk.Board
+	dir           any
+
+	mu         sync.RWMutex
+	sessions   map[string]seat
+	queues     Switcher
+	binder     Binder
+	stationURL func() string
+}
+
+type pageLabels struct {
+	Brand           string
+	NavAdmin        string
+	NavStation      string
+	NavLogout       string
+	PagePrinters    string
+	PageAccess      string
+	LoginLead       string
+	LoginClosed     string
+	BadLogin        string
+	User            string
+	Password        string
+	Submit          string
+	PrintersTitle   string
+	PrintersLead    string
+	Virtual         string
+	Real            string
+	SavePrinters    string
+	ShareQueue      string
+	QueuesTitle     string
+	QueuesEmpty     string
+	QueueName       string
+	QueueSharing    string
+	HeldTitle       string
+	HeldEmpty       string
+	RecentTitle     string
+	RecentEmpty     string
+	ColID           string
+	ColUser         string
+	ColMachine      string
+	ColDocument     string
+	ColPages        string
+	ColAction       string
+	AccessTitle     string
+	AccessLead      string
+	Listen          string
+	AdminListen     string
+	DateFormat      string
+	DateISO         string
+	DateDMY         string
+	DateMDY         string
+	Language        string
+	LangEN          string
+	LangPT          string
+	StationPassword string
+	AdminPassword   string
+	KeepPassword    string
+	SaveAccess      string
+}
+
+type queueRow struct {
+	Name        string
+	SharedLabel string
+}
+
+type heldRow struct {
+	User     string
+	Machine  string
+	Document string
+	Pages    uint32
+}
+
+type eventRow struct {
+	ID       uint32
+	User     string
+	Document string
+	Action   string
+}
+
+type pageData struct {
+	Page        string
+	Style       template.CSS
+	Lang        string
+	CSRF        string
+	Open        bool
+	LoginError  bool
+	StationURL  string
+	Notice      string
+	NoticeError bool
+	Virtual     string
+	Real        string
+	Queues      []queueRow
+	Held        []heldRow
+	Events      []eventRow
+	Listen      string
+	AdminListen string
+	DateFormat  string
+	Language    string
+	Text        pageLabels
+}
+
+// New constructs an administration Server.
+func New(cfg config.Config, live *settings.Live, catalog printers.Catalog, sessions any, board *desk.Board, dir any) *Server {
+	if board == nil {
+		board = desk.New("")
+	}
+	return &Server{
+		cfg:           cfg,
+		live:          live,
+		catalog:       catalog,
+		sessionsStore: sessions,
+		board:         board,
+		dir:           dir,
+		sessions:      make(map[string]seat),
+	}
+}
+
+// Watch registers the live queue switcher invoked from the Printers tab.
+func (s *Server) Watch(queues Switcher) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.queues = queues
+}
+
+// Bind registers the live listener binder invoked from the Access tab.
+func (s *Server) Bind(binder Binder) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.binder = binder
+}
+
+// UseStationURL registers the callback returning the Release Station URL.
+func (s *Server) UseStationURL(fn func() string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stationURL = fn
+}
+
+func (s *Server) adminSecret() string {
+	if s.live == nil {
+		return ""
+	}
+	return s.live.Get().AdminPassword
+}
+
+func sameSecret(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	ha := sha256.Sum256([]byte(a))
+	hb := sha256.Sum256([]byte(b))
+	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
+}
+
+func randomHex(n int) string {
+	buf := make([]byte, n)
+	if _, err := rand.Read(buf); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(buf)
+}
+
+func (s *Server) ensureCSRF(w http.ResponseWriter, r *http.Request) string {
+	if c, err := r.Cookie(csrfCookie); err == nil && len(c.Value) == 32 {
+		if _, decErr := hex.DecodeString(c.Value); decErr == nil {
+			return c.Value
+		}
+	}
+	token := randomHex(16)
+	http.SetCookie(w, &http.Cookie{
+		Name:     csrfCookie,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+	return token
+}
+
+func parseForm(w http.ResponseWriter, r *http.Request) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	return r.ParseForm()
+}
+
+func validCSRF(r *http.Request) bool {
+	c, err := r.Cookie(csrfCookie)
+	if err != nil {
+		return false
+	}
+	return sameSecret(c.Value, r.FormValue("csrf"))
+}
+
+func (s *Server) authenticated(r *http.Request) bool {
+	if s.adminSecret() == "" {
+		return false
+	}
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return false
+	}
+
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for k, item := range s.sessions {
+		if !now.Before(item.until) {
+			delete(s.sessions, k)
+		}
+	}
+	item, ok := s.sessions[c.Value]
+	return ok && now.Before(item.until)
+}
+
+func (s *Server) newSession(w http.ResponseWriter, user string) {
+	token := randomHex(16)
+
+	s.mu.Lock()
+	s.sessions[token] = seat{user: user, until: time.Now().Add(sessionLength)}
+	s.mu.Unlock()
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		MaxAge:   int(sessionLength.Seconds()),
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		s.renderLogin(w, r, r.URL.Query().Get("err") == "1")
+	case http.MethodPost:
+		if err := parseForm(w, r); err != nil {
+			writeTextError(w, http.StatusBadRequest, "bad request")
+			return
+		}
+		if !validCSRF(r) {
+			writeTextError(w, http.StatusBadRequest, "expired session")
+			return
+		}
+		user := strings.TrimSpace(r.FormValue("user"))
+		pass := r.FormValue("password")
+		secret := s.adminSecret()
+		if user == "" || pass == "" || secret == "" || !strings.EqualFold(user, ownerUser) || !sameSecret(pass, secret) {
+			http.Redirect(w, r, "/login?err=1", http.StatusSeeOther)
+			return
+		}
+		s.newSession(w, ownerUser)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	default:
+		writeTextError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeTextError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if err := parseForm(w, r); err != nil {
+		writeTextError(w, http.StatusBadRequest, "bad request")
+		return
+	}
+	if !validCSRF(r) {
+		writeTextError(w, http.StatusBadRequest, "expired session")
+		return
+	}
+	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
+		s.mu.Lock()
+		delete(s.sessions, c.Value)
+		s.mu.Unlock()
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, loginErr bool) {
+	lang := s.currentLang()
+	s.render(w, pageData{
+		Page:       "login",
+		Style:      ui.Style,
+		Lang:       lang,
+		CSRF:       s.ensureCSRF(w, r),
+		Open:       s.adminSecret() != "",
+		LoginError: loginErr,
+		Text:       buildLabels(lang),
+	})
+}
+
+func (s *Server) render(w http.ResponseWriter, data pageData) {
+	var buf bytes.Buffer
+	if err := adminTmpl.Execute(&buf, data); err != nil {
+		log.Printf("render %s template: %v", data.Page, err)
+		writeTextError(w, http.StatusInternalServerError, "render error")
+		return
+	}
+	_, _ = buf.WriteTo(w)
+}
+
+func (s *Server) currentLang() string {
+	if s.live == nil {
+		return i18n.Normalize("")
+	}
+	return i18n.Normalize(s.live.Get().Language)
+}
+
+func (s *Server) currentStationURL() string {
+	s.mu.RLock()
+	fn := s.stationURL
+	s.mu.RUnlock()
+
+	if fn == nil {
+		return ""
+	}
+	return fn()
+}
+
+func buildLabels(lang string) pageLabels {
+	return pageLabels{
+		Brand:           i18n.T(lang, "brand"),
+		NavAdmin:        i18n.T(lang, "nav.admin"),
+		NavStation:      i18n.T(lang, "nav.station"),
+		NavLogout:       i18n.T(lang, "nav.logout"),
+		PagePrinters:    i18n.T(lang, "page.printers"),
+		PageAccess:      i18n.T(lang, "page.access"),
+		LoginLead:       i18n.T(lang, "access.admin_login_lead"),
+		LoginClosed:     i18n.T(lang, "login.closed"),
+		BadLogin:        i18n.T(lang, "access.bad_login"),
+		User:            i18n.T(lang, "access.user"),
+		Password:        i18n.T(lang, "login.password"),
+		Submit:          i18n.T(lang, "login.submit"),
+		PrintersTitle:   i18n.T(lang, "printers.title"),
+		PrintersLead:    i18n.T(lang, "printers.lead"),
+		Virtual:         i18n.T(lang, "printers.virtual"),
+		Real:            i18n.T(lang, "printers.real"),
+		SavePrinters:    i18n.T(lang, "printers.save"),
+		ShareQueue:      i18n.T(lang, "printers.share"),
+		QueuesTitle:     i18n.T(lang, "printers.queues"),
+		QueuesEmpty:     i18n.T(lang, "printers.empty"),
+		QueueName:       i18n.T(lang, "printers.name"),
+		QueueSharing:    i18n.T(lang, "printers.sharing"),
+		HeldTitle:       i18n.T(lang, "printers.held"),
+		HeldEmpty:       i18n.T(lang, "empty.held"),
+		RecentTitle:     i18n.T(lang, "printers.recent"),
+		RecentEmpty:     i18n.T(lang, "history.empty"),
+		ColID:           i18n.T(lang, "col.id"),
+		ColUser:         i18n.T(lang, "col.user"),
+		ColMachine:      i18n.T(lang, "col.machine"),
+		ColDocument:     i18n.T(lang, "col.document"),
+		ColPages:        i18n.T(lang, "col.pages"),
+		ColAction:       i18n.T(lang, "col.action"),
+		AccessTitle:     i18n.T(lang, "access.title"),
+		AccessLead:      i18n.T(lang, "access.lead"),
+		Listen:          i18n.T(lang, "access.listen"),
+		AdminListen:     i18n.T(lang, "access.admin_listen"),
+		DateFormat:      i18n.T(lang, "access.date_format"),
+		DateISO:         i18n.T(lang, "access.date_iso"),
+		DateDMY:         i18n.T(lang, "access.date_dmy"),
+		DateMDY:         i18n.T(lang, "access.date_mdy"),
+		Language:        i18n.T(lang, "access.language"),
+		LangEN:          i18n.T(lang, "lang.en"),
+		LangPT:          i18n.T(lang, "lang.pt"),
+		StationPassword: i18n.T(lang, "access.station_password"),
+		AdminPassword:   i18n.T(lang, "access.admin_password"),
+		KeepPassword:    i18n.T(lang, "access.keep_password"),
+		SaveAccess:      i18n.T(lang, "access.save"),
+	}
+}
+
+func setSecurityHeaders(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Cache-Control", "no-store")
+}
+
+func writeTextError(w http.ResponseWriter, status int, msg string) {
+	w.WriteHeader(status)
+	fmt.Fprintln(w, msg)
+}
