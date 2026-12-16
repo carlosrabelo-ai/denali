@@ -1,6 +1,6 @@
 # 001 — Foundation
 
-- Status: `implementing`
+- Status: `done`
 - Depends on: `000`
 
 ## Goal
@@ -189,4 +189,4 @@ Check a box only in the change that implements that task. One change implements 
 - [x] 001.4 Server logging setup — implement `server/server/internal/logging/logging.go`, verified by `go vet ./server/internal/logging`.
 - [x] 001.5 Demo loader and server CLI config — implement `server/server/internal/demo/demo.go` and `server/server/internal/config/config.go` with `--demo` discovery and flag validation, verified by `go build ./server/cmd/denali`.
 - [x] 001.6 Server skeleton binary — create `server/server/cmd/denali/main.go` wiring flag parsing and logging setup, verified by `./bin/denali --help` and `./bin/denali --demo --log -`.
-- [ ] 001.7 Client config and skeleton binary — implement `client/client/internal/config/config.go` and `client/client/cmd/denali/main.go`, verified by `./bin/denali-client --demo` and `./bin/denali-client --bad`.
+- [x] 001.7 Client config and skeleton binary — implement `client/client/internal/config/config.go` and `client/client/cmd/denali/main.go`, verified by `./bin/denali-client --demo` and `./bin/denali-client --bad`.
