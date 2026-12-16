@@ -1,6 +1,6 @@
 # 007 — Directory sync and automatic release
 
-- Status: `draft`
+- Status: `implementing`
 - Depends on: `002, 003, 004, 005`
 
 ## Goal
@@ -75,7 +75,7 @@ type Directory interface {
 
 Check a box only in the change that implements that task. One change implements one task and stops. Set this spec to `done` in [INDEX.md](INDEX.md) only when every box is checked. Prefer one git commit per task. Keep each task atomic — do not join independent deliverables with "and".
 
-- [ ] 007.1 Account normalization (`account`) — implement `server/server/internal/account/account.go` and `account_test.go` (`TestName`, `TestListed`), verified by `go test -v ./server/internal/account`.
+- [x] 007.1 Account normalization (`account`) — implement `server/server/internal/account/account.go` and `account_test.go` (`TestName`, `TestListed`), verified by `go test -v ./server/internal/account`.
 - [ ] 007.2 Persistent accounts and blocks stores (`record`) — implement `server/server/internal/record/{jsonfile,accounts,blocks}.go` and tests in `record_test.go`, verified by `go test -v ./server/internal/record`.
 - [ ] 007.3 Directory book, memory, and LDAP client (`directory`) — implement `server/server/internal/directory/{directory,book,current,memory,ldap,sync}.go` and `ldap_test.go`, verified by `go test -v ./server/internal/directory`.
 - [ ] 007.4 Policy gate (`gate`) — implement `server/server/internal/gate/gate.go` and `gate_test.go` (`TestAllow`), verified by `go test -v ./server/internal/gate`.
