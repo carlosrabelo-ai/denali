@@ -8,14 +8,13 @@ import (
 	"github.com/carlosrabelo/denali/server/server/internal/job"
 )
 
-// Follow wraps a Queue and dynamically switches underlying queues as desired
-// queue selection changes, unless pinned to a specific queue name.
+// Follow wraps a Queue and switches underlying queues safely between poll passes.
 type Follow struct {
+	passMu   sync.RWMutex
 	mu       sync.Mutex
 	name     string
 	current  Queue
 	demo     bool
-	pinned   bool
 	want     func() string
 	open     func(string) (Queue, error)
 	onSwitch func(string)
@@ -41,27 +40,19 @@ func NewFollow(name string, current Queue, demo bool, want func() string, open f
 	}
 }
 
-// Pin switches to name and prevents automatic switches from want() until Use or
-// Pin("") is called.
-func (f *Follow) Pin(name string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	if name == "" {
-		f.pinned = false
-		return nil
-	}
-	f.pinned = true
-	return f.useLocked(name)
+// Pin holds a shared lock during a poll pass so concurrent Use calls wait until
+// the returned function is invoked.
+func (f *Follow) Pin() func() {
+	f.passMu.RLock()
+	return f.passMu.RUnlock
 }
 
-// Use unpins automatic selection and switches to name.
+// Use waits for any active poll pass and switches to name.
 func (f *Follow) Use(name string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+	f.passMu.Lock()
+	defer f.passMu.Unlock()
 
-	f.pinned = false
-	return f.useLocked(name)
+	return f.use(name)
 }
 
 // Name returns the current queue name.
@@ -74,11 +65,12 @@ func (f *Follow) Name() string {
 
 // Jobs refreshes the active queue if needed and returns its current jobs.
 func (f *Follow) Jobs(ctx context.Context) ([]job.Job, error) {
-	cur, err := f.syncQueue()
-	if err != nil {
-		return nil, err
+	if f.want != nil {
+		if err := f.use(f.want()); err != nil {
+			return nil, err
+		}
 	}
-	return cur.Jobs(ctx)
+	return f.currentQueue().Jobs(ctx)
 }
 
 // Pause pauses job id on the current queue.
@@ -119,28 +111,16 @@ func (f *Follow) currentQueue() Queue {
 	return f.current
 }
 
-func (f *Follow) syncQueue() (Queue, error) {
+func (f *Follow) use(name string) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	if !f.pinned && f.want != nil {
-		if err := f.useLocked(f.want()); err != nil {
-			return nil, err
-		}
-	}
-	if f.current == nil {
-		return Idle{}, nil
-	}
-	return f.current, nil
-}
-
-func (f *Follow) useLocked(name string) error {
 	if name == "" || name == f.name {
+		f.mu.Unlock()
 		return nil
 	}
 	if !f.demo {
 		next, err := f.open(name)
 		if err != nil {
+			f.mu.Unlock()
 			return err
 		}
 		old := f.current
@@ -150,9 +130,12 @@ func (f *Follow) useLocked(name string) error {
 		}
 	}
 	f.name = name
+	onSwitch := f.onSwitch
+	f.mu.Unlock()
+
 	log.Printf("watching queue %s", name)
-	if f.onSwitch != nil {
-		f.onSwitch(name)
+	if onSwitch != nil {
+		onSwitch(name)
 	}
 	return nil
 }

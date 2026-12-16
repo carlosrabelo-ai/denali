@@ -3,6 +3,7 @@ package spool
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/carlosrabelo/denali/server/server/internal/job"
 )
@@ -113,5 +114,48 @@ func TestFollowDemoKeepsQueue(t *testing.T) {
 	}
 	if len(jobs) == 0 {
 		t.Fatalf("expected demo jobs to remain available")
+	}
+}
+
+func TestFollowPinDelaysUse(t *testing.T) {
+	q1 := &trackedQueue{Memory: NewMemory(job.Job{ID: 1, Printer: "q1", Document: "doc1"})}
+	q2 := &trackedQueue{Memory: NewMemory(job.Job{ID: 2, Printer: "q2", Document: "doc2"})}
+
+	f := NewFollow(
+		"q1",
+		q1,
+		false,
+		nil,
+		func(name string) (Queue, error) {
+			return q2, nil
+		},
+		nil,
+	)
+
+	unpin := f.Pin()
+	done := make(chan error, 1)
+	go func() {
+		done <- f.Use("q2")
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("Use returned early while queue was pinned: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+
+	unpin()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Use() error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatalf("Use did not complete after unpin")
+	}
+
+	if f.Name() != "q2" {
+		t.Fatalf("Name() = %q, want %q", f.Name(), "q2")
 	}
 }
