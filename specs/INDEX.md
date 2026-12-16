@@ -34,7 +34,7 @@ Gates:
 | --- | --- | --- | --- |
 | 000 | `done` | none | [Constitution](000-constitution.md) |
 | 001 | `done` | 000 | [Foundation](001-foundation.md) |
-| 002 | `implementing` | 001 | [Test infrastructure](002-test-infrastructure.md) |
+| 002 | `done` | 001 | [Test infrastructure](002-test-infrastructure.md) |
 | 003 | `draft` | 001, 002 | [Print queue and hold server](003-print-queue-and-hold-server.md) |
 | 004 | `draft` | 002, 003 | [Release station and forwarding](004-release-station-and-forwarding.md) |
 | 005 | `draft` | 002, 003, 004 | [Printer administration and live settings](005-printer-admin-and-live-settings.md) |

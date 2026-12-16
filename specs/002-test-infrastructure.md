@@ -1,6 +1,6 @@
 # 002 — Test infrastructure
 
-- Status: `implementing`
+- Status: `done`
 - Depends on: `001`
 
 ## Goal
@@ -86,4 +86,4 @@ Check a box only in the change that implements that task. One change implements 
 - [x] 002.2 Build and test shell scripts — create executable `.make/{build,build-windows,test,install,uninstall}.sh` scripts in `server/` and `client/`, verified by `make build` and `make quality`.
 - [x] 002.3 Server config unit tests — add `server/server/internal/config/config_test.go` covering all 6 `Test*` cases, verified by `go test -v ./server/internal/config`.
 - [x] 002.4 Server logging unit tests — add `server/server/internal/logging/logging_test.go` (`TestSetupAppendsToFile`, `TestSetupStderrOnly`), verified by `go test -v ./server/internal/logging`.
-- [ ] 002.5 Client config unit tests — add `client/client/internal/config/config_test.go` (`TestParseStartsTheTray`, `TestParseRejectsOptions`, `TestParseDemo`), verified by `make test` from repository root.
+- [x] 002.5 Client config unit tests — add `client/client/internal/config/config_test.go` (`TestParseStartsTheTray`, `TestParseRejectsOptions`, `TestParseDemo`), verified by `make test` from repository root.
