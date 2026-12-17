@@ -79,3 +79,72 @@ func TestReasonKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectoryAndUsersKeys(t *testing.T) {
+	keys := []string{
+		"page.directory",
+		"page.users",
+		"station.own",
+		"login.user",
+		"login.directory_lead",
+		"login.admin_lead",
+		"login.bad_directory",
+		"col.display",
+		"col.state",
+		"state.enabled",
+		"state.disabled",
+		"directory.title",
+		"directory.lead",
+		"directory.status",
+		"directory.badge_ok",
+		"directory.badge_down",
+		"directory.badge_demo",
+		"directory.badge_missing",
+		"directory.sync_title",
+		"directory.sync_ok",
+		"directory.sync_failed",
+		"directory.sync_never",
+		"directory.sync_at",
+		"directory.sync_enabled",
+		"directory.sync_now",
+		"directory.url",
+		"directory.base",
+		"directory.bind",
+		"directory.password",
+		"directory.password_stored",
+		"directory.domain",
+		"directory.group",
+		"directory.sync_minutes",
+		"directory.save",
+		"users.title",
+		"users.lead",
+		"users.synced",
+		"users.empty_synced",
+		"users.block",
+		"users.unblock",
+		"users.block_title",
+		"users.block_user",
+		"users.block_submit",
+		"users.blocked_title",
+		"users.empty_blocked",
+		"users.admins_title",
+		"users.admins_lead",
+		"users.admins_user",
+		"users.admins_add",
+		"users.admins_remove",
+		"users.empty_admins",
+		"notice.directory",
+		"notice.blocked",
+		"notice.unblocked",
+		"notice.sync",
+		"notice.administrator",
+		"notice.administrator_removed",
+	}
+	for _, lang := range []string{"en", "pt"} {
+		for _, key := range keys {
+			if got := T(lang, key); got == "" || got == key {
+				t.Fatalf("T(%q, %q) = %q, want translated label", lang, key, got)
+			}
+		}
+	}
+}
