@@ -9,12 +9,14 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"strconv"
 	"sync"
 
 	"github.com/carlosrabelo/denali/server/server/internal/desk"
 	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/i18n"
 	"github.com/carlosrabelo/denali/server/server/internal/job"
+	"github.com/carlosrabelo/denali/server/server/internal/record"
 	"github.com/carlosrabelo/denali/server/server/internal/spool"
 	"github.com/carlosrabelo/denali/server/server/internal/stamp"
 	"github.com/carlosrabelo/denali/server/server/internal/ui"
@@ -24,6 +26,14 @@ import (
 var pageHTML string
 
 var pageTmpl = template.Must(template.New("page.html").Parse(pageHTML))
+
+// Spend summarizes a directory account's page usage, active quota limit, and printed jobs.
+type Spend struct {
+	Pages  uint32
+	Limit  uint32
+	Period string
+	Items  []record.Print
+}
 
 // Server serves HTTP routes for the release station.
 type Server struct {
@@ -36,6 +46,9 @@ type Server struct {
 	dir      func() directory.Directory
 	staffFn  func(string) bool
 	release  func(context.Context, job.Job) error
+	permitFn func(job.Job) (bool, string)
+	remainFn func(string) (uint32, bool)
+	spendFn  func(string) Spend
 	lang     func() string
 	date     func() string
 	adminURL func() string
@@ -44,6 +57,7 @@ type Server struct {
 type pageLabels struct {
 	Brand         string
 	NavStation    string
+	NavUsage      string
 	NavAdmin      string
 	NavLogout     string
 	StationTitle  string
@@ -54,6 +68,16 @@ type pageLabels struct {
 	StationWait   string
 	StationPages  string
 	StationHeld   string
+	UsageTitle    string
+	UsageLead     string
+	UsageAccount  string
+	UsagePages    string
+	UsageLimit    string
+	UsageNoLimit  string
+	UsagePeriod   string
+	UsageHistory  string
+	UsageEmpty    string
+	UsageShared   string
 	LoginTitle    string
 	LoginLead     string
 	LoginDirLead  string
@@ -73,6 +97,8 @@ type pageLabels struct {
 	ColActions    string
 	ColTime       string
 	ColAction     string
+	ColWhen       string
+	ColPrinter    string
 	Receiving     string
 	Release       string
 	Cancel        string
@@ -101,6 +127,14 @@ type eventRow struct {
 	Action   string
 }
 
+type usageRow struct {
+	At       string
+	Machine  string
+	Document string
+	Pages    uint32
+	Printer  string
+}
+
 type pageData struct {
 	Page           string
 	Style          template.CSS
@@ -109,6 +143,11 @@ type pageData struct {
 	Open           bool
 	DirectoryLogin bool
 	OwnOnly        bool
+	SharedSession  bool
+	UsageUser      string
+	SpendPages     uint32
+	SpendLimit     uint32
+	SpendPeriod    string
 	LoginError     bool
 	Printer        string
 	Waiting        int
@@ -118,6 +157,7 @@ type pageData struct {
 	AdminURL       string
 	Held           []heldRow
 	Events         []eventRow
+	UsageRows      []usageRow
 	Text           pageLabels
 }
 
@@ -164,6 +204,27 @@ func (s *Server) UseRelease(fn func(context.Context, job.Job) error) {
 	s.release = fn
 }
 
+// UsePermit registers the callback evaluating whether a job may be manually released.
+func (s *Server) UsePermit(fn func(job.Job) (bool, string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.permitFn = fn
+}
+
+// UseRemain registers the callback returning remaining quota pages for a user.
+func (s *Server) UseRemain(fn func(string) (uint32, bool)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.remainFn = fn
+}
+
+// UseSpend registers the callback returning a directory user's usage summary.
+func (s *Server) UseSpend(fn func(string) Spend) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.spendFn = fn
+}
+
 // UseLanguage registers the callback returning the active UI language code.
 func (s *Server) UseLanguage(fn func() string) {
 	s.mu.Lock()
@@ -200,6 +261,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/":
 		s.handleHome(w, r)
+	case "/usage":
+		s.handleUsage(w, r)
 	case "/login":
 		s.handleLogin(w, r)
 	case "/release":
@@ -271,6 +334,13 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	switch okVal := r.URL.Query().Get("ok"); okVal {
 	case "released", "cancelled":
 		notice = i18n.T(lang, "notice."+okVal)
+	case "quota":
+		noticeErr = true
+		if left, convErr := strconv.ParseUint(r.URL.Query().Get("left"), 10, 32); convErr == nil && left > 0 {
+			notice = fmt.Sprintf(i18n.T(lang, "notice.quota_left"), left)
+		} else {
+			notice = i18n.T(lang, "notice.quota")
+		}
 	case "failed":
 		notice = i18n.T(lang, "notice.failed")
 		noticeErr = true
@@ -306,6 +376,88 @@ func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, loginErr bo
 		LoginError:     loginErr,
 		Text:           buildLabels(lang),
 	})
+}
+
+func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeTextError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	user, ok := s.sessionUser(r)
+	if !ok {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+
+	lang := s.currentLang()
+	dateKey := s.currentDateKey()
+	adminURL := ""
+	if s.operator(user) {
+		adminURL = s.currentAdminURL()
+	}
+
+	data := pageData{
+		Page:     "usage",
+		Style:    ui.Style,
+		Lang:     lang,
+		CSRF:     s.ensureCSRF(w, r),
+		AdminURL: adminURL,
+		Text:     buildLabels(lang),
+	}
+
+	if user == "" {
+		data.SharedSession = true
+		s.render(w, data)
+		return
+	}
+
+	spend := s.spend(user)
+	rows := make([]usageRow, 0, len(spend.Items))
+	for _, item := range spend.Items {
+		rows = append(rows, usageRow{
+			At:       stamp.Format(dateKey, item.At),
+			Machine:  item.Machine,
+			Document: item.Document,
+			Pages:    item.Pages,
+			Printer:  item.Printer,
+		})
+	}
+	data.UsageUser = user
+	data.SpendPages = spend.Pages
+	data.SpendLimit = spend.Limit
+	data.SpendPeriod = i18n.T(lang, "period."+record.NormalizePeriod(spend.Period))
+	data.UsageRows = rows
+	s.render(w, data)
+}
+
+func (s *Server) permit(item job.Job) (bool, string) {
+	s.mu.RLock()
+	fn := s.permitFn
+	s.mu.RUnlock()
+	if fn == nil {
+		return true, ""
+	}
+	return fn(item)
+}
+
+func (s *Server) remain(user string) (uint32, bool) {
+	s.mu.RLock()
+	fn := s.remainFn
+	s.mu.RUnlock()
+	if fn == nil {
+		return 0, false
+	}
+	return fn(user)
+}
+
+func (s *Server) spend(user string) Spend {
+	s.mu.RLock()
+	fn := s.spendFn
+	s.mu.RUnlock()
+	if fn == nil {
+		return Spend{}
+	}
+	return fn(user)
 }
 
 func (s *Server) render(w http.ResponseWriter, data pageData) {
@@ -355,6 +507,7 @@ func buildLabels(lang string) pageLabels {
 	return pageLabels{
 		Brand:         i18n.T(lang, "brand"),
 		NavStation:    i18n.T(lang, "nav.station"),
+		NavUsage:      i18n.T(lang, "nav.usage"),
 		NavAdmin:      i18n.T(lang, "nav.admin"),
 		NavLogout:     i18n.T(lang, "nav.logout"),
 		StationTitle:  i18n.T(lang, "station.title"),
@@ -365,6 +518,16 @@ func buildLabels(lang string) pageLabels {
 		StationWait:   i18n.T(lang, "station.waiting"),
 		StationPages:  i18n.T(lang, "station.pages"),
 		StationHeld:   i18n.T(lang, "station.held"),
+		UsageTitle:    i18n.T(lang, "usage.title"),
+		UsageLead:     i18n.T(lang, "usage.lead"),
+		UsageAccount:  i18n.T(lang, "usage.account"),
+		UsagePages:    i18n.T(lang, "usage.pages"),
+		UsageLimit:    i18n.T(lang, "usage.limit"),
+		UsageNoLimit:  i18n.T(lang, "usage.no_limit"),
+		UsagePeriod:   i18n.T(lang, "usage.period"),
+		UsageHistory:  i18n.T(lang, "usage.history"),
+		UsageEmpty:    i18n.T(lang, "usage.empty"),
+		UsageShared:   i18n.T(lang, "usage.shared"),
 		LoginTitle:    i18n.T(lang, "login.title"),
 		LoginLead:     i18n.T(lang, "login.lead"),
 		LoginDirLead:  i18n.T(lang, "login.directory_lead"),
@@ -384,6 +547,8 @@ func buildLabels(lang string) pageLabels {
 		ColActions:    i18n.T(lang, "col.actions"),
 		ColTime:       i18n.T(lang, "col.time"),
 		ColAction:     i18n.T(lang, "col.action"),
+		ColWhen:       i18n.T(lang, "col.when"),
+		ColPrinter:    i18n.T(lang, "col.printer"),
 		Receiving:     i18n.T(lang, "tag.receiving"),
 		Release:       i18n.T(lang, "action.release"),
 		Cancel:        i18n.T(lang, "action.cancel"),

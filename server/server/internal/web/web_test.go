@@ -9,12 +9,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/carlosrabelo/denali/server/server/internal/desk"
 	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/forward"
 	"github.com/carlosrabelo/denali/server/server/internal/job"
 	"github.com/carlosrabelo/denali/server/server/internal/printers"
+	"github.com/carlosrabelo/denali/server/server/internal/record"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
 	"github.com/carlosrabelo/denali/server/server/internal/spool"
 )
@@ -540,5 +542,157 @@ func TestDirectoryUserSeesOnlyTheirJobs(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?ok=cancelled" {
 		t.Fatalf("admin POST /cancel = (%d, %q), want 303 /?ok=cancelled", resp.StatusCode, resp.Header.Get("Location"))
+	}
+}
+
+func TestUsageShowsTheSignedInAccount(t *testing.T) {
+	// Shared station-password session receives shared-session notice.
+	sharedSrv := New(spool.NewMemory(), desk.New("Denali"))
+	sharedSrv.UsePassword(func() string { return "denali" })
+	sharedTS, sharedClient := newTestClient(t, sharedSrv)
+	signIn(t, sharedClient, sharedTS.URL, "denali")
+
+	resp, err := sharedClient.Get(sharedTS.URL + "/usage")
+	if err != nil {
+		t.Fatalf("shared GET /usage error = %v", err)
+	}
+	sharedBody := readBody(t, resp)
+	if !strings.Contains(sharedBody, "Usage is available only when signed in with a directory account.") {
+		t.Fatalf("expected shared usage notice, got:\n%s", sharedBody)
+	}
+
+	// Signed-in directory account receives quota stats and print history.
+	srv := New(spool.NewMemory(), desk.New("Denali"))
+	srv.UseDirectory(func() directory.Directory { return directory.Demo() })
+
+	var limit uint32 = 10
+	srv.UseSpend(func(user string) Spend {
+		if !strings.EqualFold(user, "maria") {
+			t.Fatalf("UseSpend called with unexpected user %q", user)
+		}
+		return Spend{
+			Pages:  4,
+			Limit:  limit,
+			Period: "month",
+			Items: []record.Print{
+				{
+					At:       time.Date(2026, 4, 15, 10, 0, 0, 0, time.UTC),
+					User:     "maria",
+					Machine:  "LAB-01",
+					Document: "oficio.pdf",
+					Pages:    4,
+					Printer:  "HP-Sala1",
+				},
+			},
+		}
+	})
+
+	ts, client := newTestClient(t, srv)
+	resp, err = client.Get(ts.URL + "/login")
+	if err != nil {
+		t.Fatalf("GET /login error = %v", err)
+	}
+	csrf := extractCSRF(t, readBody(t, resp))
+	resp, err = client.PostForm(ts.URL+"/login", url.Values{
+		"csrf":     {csrf},
+		"user":     {"maria"},
+		"password": {"maria"},
+	})
+	if err != nil {
+		t.Fatalf("POST /login error = %v", err)
+	}
+	resp.Body.Close()
+
+	resp, err = client.Get(ts.URL + "/usage")
+	if err != nil {
+		t.Fatalf("GET /usage error = %v", err)
+	}
+	body := readBody(t, resp)
+	for _, want := range []string{"maria", ">4<", ">10<", "This month", "oficio.pdf", "HP-Sala1"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/usage missing %q:\n%s", want, body)
+		}
+	}
+
+	limit = 0
+	resp, err = client.Get(ts.URL + "/usage")
+	if err != nil {
+		t.Fatalf("GET /usage no-limit error = %v", err)
+	}
+	body = readBody(t, resp)
+	if !strings.Contains(body, "No limit") {
+		t.Fatalf("/usage missing No limit when Limit == 0:\n%s", body)
+	}
+}
+
+func TestReleaseEnforcesQuotaAndReportsRemainingPages(t *testing.T) {
+	item := job.Job{ID: 1042, Printer: "Denali", User: "maria", Machine: "LAB-01", Document: "oficio.pdf", TotalPages: 2, Status: job.StatusPaused}
+	q := spool.NewMemory(item)
+	board := desk.New("Denali")
+	board.Sync([]job.Job{item})
+
+	released := 0
+	var remaining uint32 = 1
+
+	srv := New(q, board)
+	srv.UsePassword(func() string { return "denali" })
+	srv.UseRelease(func(context.Context, job.Job) error {
+		released++
+		return nil
+	})
+	srv.UsePermit(func(job.Job) (bool, string) {
+		return false, "quota"
+	})
+	srv.UseRemain(func(user string) (uint32, bool) {
+		return remaining, true
+	})
+
+	ts, client := newTestClient(t, srv)
+	csrf := signIn(t, client, ts.URL, "denali")
+
+	resp, err := client.PostForm(ts.URL+"/release", url.Values{
+		"csrf": {csrf},
+		"id":   {"1042"},
+	})
+	if err != nil {
+		t.Fatalf("POST /release (left=1) error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?ok=quota&left=1" {
+		t.Fatalf("POST /release (left=1) = (%d, %q), want 303 /?ok=quota&left=1", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if released != 0 {
+		t.Fatalf("release called %d times on quota denial, want 0", released)
+	}
+
+	resp, err = client.Get(ts.URL + "/?ok=quota&left=1")
+	if err != nil {
+		t.Fatalf("GET /?ok=quota&left=1 error = %v", err)
+	}
+	body := readBody(t, resp)
+	if !strings.Contains(body, "Page quota exceeded. Remaining pages: 1.") {
+		t.Fatalf("missing quota_left notice:\n%s", body)
+	}
+
+	remaining = 0
+	resp, err = client.PostForm(ts.URL+"/release", url.Values{
+		"csrf": {csrf},
+		"id":   {"1042"},
+	})
+	if err != nil {
+		t.Fatalf("POST /release (left=0) error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?ok=quota" {
+		t.Fatalf("POST /release (left=0) = (%d, %q), want 303 /?ok=quota", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	resp, err = client.Get(ts.URL + "/?ok=quota")
+	if err != nil {
+		t.Fatalf("GET /?ok=quota error = %v", err)
+	}
+	body = readBody(t, resp)
+	if !strings.Contains(body, "Page quota reached. This job cannot be released.") {
+		t.Fatalf("missing quota notice:\n%s", body)
 	}
 }

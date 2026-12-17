@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -38,6 +39,19 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	entry, found := s.board.Find(id)
 	if !found || entry.Job.Spooling() || !s.owns(r, entry.Job) {
+		http.Redirect(w, r, "/?ok=failed", http.StatusSeeOther)
+		return
+	}
+
+	if allowed, reason := s.permit(entry.Job); !allowed {
+		if reason == "quota" {
+			if left, hasLimit := s.remain(entry.Job.User); hasLimit && left > 0 {
+				http.Redirect(w, r, fmt.Sprintf("/?ok=quota&left=%d", left), http.StatusSeeOther)
+				return
+			}
+			http.Redirect(w, r, "/?ok=quota", http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, "/?ok=failed", http.StatusSeeOther)
 		return
 	}

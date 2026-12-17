@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {{if eq .Page "station"}}<meta http-equiv="refresh" content="5;url=/">{{end}}
-  <title>{{.Text.Brand}} — {{if eq .Page "login"}}{{.Text.LoginTitle}}{{else}}{{.Text.StationTitle}}{{end}}</title>
+  <title>{{.Text.Brand}} — {{if eq .Page "login"}}{{.Text.LoginTitle}}{{else if eq .Page "usage"}}{{.Text.UsageTitle}}{{else}}{{.Text.StationTitle}}{{end}}</title>
   <style>{{.Style}}</style>
 </head>
 <body>
@@ -40,7 +40,13 @@
     <div class="topbar-inner">
       <a class="brand" href="/">{{.Text.Brand}}</a>
       <nav class="nav">
-        <span>{{.Text.NavStation}}</span>
+        {{if eq .Page "usage"}}
+          <a href="/">{{.Text.NavStation}}</a>
+          <span>{{.Text.NavUsage}}</span>
+        {{else}}
+          <span>{{.Text.NavStation}}</span>
+          <a href="/usage">{{.Text.NavUsage}}</a>
+        {{end}}
         {{if .AdminURL}}<a href="{{.AdminURL}}">{{.Text.NavAdmin}}</a>{{end}}
         <form class="inline-form" method="post" action="/logout">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -51,7 +57,64 @@
   </header>
 
   <main class="wrap">
-    <h1>{{.Text.StationTitle}}</h1>
+    {{if eq .Page "usage"}}
+      <h1>{{.Text.UsageTitle}}</h1>
+      <p class="lead">{{.Text.UsageLead}}</p>
+
+      {{if .SharedSession}}
+        <div class="notice">{{.Text.UsageShared}}</div>
+      {{else}}
+        <section class="stats">
+          <div class="stat">
+            <div class="stat-label">{{.Text.UsageAccount}}</div>
+            <div class="stat-value">{{.UsageUser}}</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">{{.Text.UsagePages}}</div>
+            <div class="stat-value">{{.SpendPages}}</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">{{.Text.UsageLimit}}</div>
+            <div class="stat-value">{{if gt .SpendLimit 0}}{{.SpendLimit}}{{else}}{{.Text.UsageNoLimit}}{{end}}</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">{{.Text.UsagePeriod}}</div>
+            <div class="stat-value">{{.SpendPeriod}}</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>{{.Text.UsageHistory}}</h2>
+          {{if .UsageRows}}
+            <table>
+              <thead>
+                <tr>
+                  <th>{{.Text.ColWhen}}</th>
+                  <th>{{.Text.ColMachine}}</th>
+                  <th>{{.Text.ColDocument}}</th>
+                  <th>{{.Text.ColPages}}</th>
+                  <th>{{.Text.ColPrinter}}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {{range .UsageRows}}
+                  <tr>
+                    <td data-label="{{$.Text.ColWhen}}">{{.At}}</td>
+                    <td data-label="{{$.Text.ColMachine}}">{{.Machine}}</td>
+                    <td data-label="{{$.Text.ColDocument}}">{{.Document}}</td>
+                    <td data-label="{{$.Text.ColPages}}">{{.Pages}}</td>
+                    <td data-label="{{$.Text.ColPrinter}}">{{.Printer}}</td>
+                  </tr>
+                {{end}}
+              </tbody>
+            </table>
+          {{else}}
+            <p class="empty">{{.Text.UsageEmpty}}</p>
+          {{end}}
+        </section>
+      {{end}}
+    {{else}}
+      <h1>{{.Text.StationTitle}}</h1>
     <p class="lead">{{if .OwnOnly}}{{.Text.StationOwn}}{{else}}{{.Text.StationLead}}{{end}}</p>
 
     {{if .Notice}}
@@ -151,6 +214,7 @@
         <p class="empty">{{.Text.HistoryEmpty}}</p>
       {{end}}
     </section>
+    {{end}}
   </main>
 {{end}}
 </body>

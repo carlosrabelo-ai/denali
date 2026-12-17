@@ -148,3 +148,63 @@ func TestDirectoryAndUsersKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestUsageRecordQuotaKeys(t *testing.T) {
+	keys := []string{
+		"nav.usage",
+		"page.record",
+		"period.day",
+		"period.week",
+		"period.month",
+		"period.day_label",
+		"period.week_label",
+		"period.month_label",
+		"usage.title",
+		"usage.lead",
+		"usage.account",
+		"usage.pages",
+		"usage.limit",
+		"usage.no_limit",
+		"usage.period",
+		"usage.history",
+		"usage.empty",
+		"usage.shared",
+		"col.when",
+		"col.printer",
+		"col.file",
+		"users.used",
+		"users.quota_title",
+		"users.quota_lead",
+		"users.quota_scope",
+		"users.quota_all",
+		"users.quota_group",
+		"users.quota_account",
+		"users.quota_target",
+		"users.quota_pages",
+		"users.quota_period",
+		"users.quota_save",
+		"record.title",
+		"record.lead",
+		"record.user",
+		"record.from",
+		"record.to",
+		"record.filter",
+		"record.csv",
+		"record.download",
+		"record.expired",
+		"record.empty",
+		"access.record",
+		"access.keep",
+		"access.days",
+		"notice.quota",
+		"notice.quota_left",
+		"notice.quota_saved",
+	}
+	for _, lang := range []string{"en", "pt"} {
+		for _, key := range keys {
+			if got := T(lang, key); got == "" || got == key {
+				t.Fatalf("T(%q, %q) = %q, want translated label", lang, key, got)
+			}
+		}
+	}
+}
