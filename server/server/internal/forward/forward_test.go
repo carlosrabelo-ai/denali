@@ -3,12 +3,17 @@ package forward
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/carlosrabelo/denali/server/server/internal/desk"
 	"github.com/carlosrabelo/denali/server/server/internal/job"
 	"github.com/carlosrabelo/denali/server/server/internal/printers"
+	"github.com/carlosrabelo/denali/server/server/internal/record"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
 	"github.com/carlosrabelo/denali/server/server/internal/spool"
 )
@@ -191,5 +196,137 @@ func TestSendValidationErrors(t *testing.T) {
 	}
 	if err := noReal.Send(ctx, item); err == nil || err.Error() != "real printer is not configured" {
 		t.Fatalf("empty Real err = %v, want real printer is not configured", err)
+	}
+}
+
+func TestSendRecordsPrintAndArchivesSpool(t *testing.T) {
+	ctx := context.Background()
+	tmpDir := t.TempDir()
+	printsPath := filepath.Join(tmpDir, "denali-prints.jsonl")
+	filesDir := filepath.Join(tmpDir, "denali-archives")
+
+	now := time.Date(2026, 4, 20, 15, 0, 0, 0, time.UTC)
+	if err := record.SaveFile(filesDir, "old.bin", []byte("expired")); err != nil {
+		t.Fatalf("SaveFile old.bin: %v", err)
+	}
+	oldTime := now.AddDate(0, 0, -10)
+	if err := os.Chtimes(filepath.Join(filesDir, "old.bin"), oldTime, oldTime); err != nil {
+		t.Fatalf("Chtimes old.bin: %v", err)
+	}
+
+	prints, err := record.OpenPrints(printsPath)
+	if err != nil {
+		t.Fatalf("OpenPrints: %v", err)
+	}
+
+	item := job.Job{
+		ID:         1042,
+		Printer:    "Denali",
+		User:       "maria",
+		Machine:    "LAB-01",
+		Document:   "oficio.pdf",
+		TotalPages: 3,
+		Status:     job.StatusPaused,
+	}
+	mem := spool.NewMemory(item)
+	cat := printers.NewMemory(nil)
+	live := openTestLive(t, settings.Settings{Virtual: "Denali", Real: "HP-Sala1"})
+	board := desk.New("Denali")
+	board.Sync([]job.Job{item})
+
+	fwd := &Forwarder{
+		Queue:    mem,
+		Catalog:  cat,
+		Live:     live,
+		Board:    board,
+		Prints:   prints,
+		FilesDir: filesDir,
+		Record:   func() bool { return true },
+		Keep:     func() bool { return true },
+		KeepDays: func() int { return 7 },
+		Now:      func() time.Time { return now },
+	}
+
+	if err := fwd.Send(ctx, item); err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(filesDir, "old.bin")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected old.bin swept, stat err = %v", err)
+	}
+
+	wantFile := fmt.Sprintf("%d-%d.bin", item.ID, now.Unix())
+	f, err := record.OpenFile(filesDir, wantFile)
+	if err != nil {
+		t.Fatalf("record.OpenFile(%s): %v", wantFile, err)
+	}
+	raw, readErr := io.ReadAll(f)
+	_ = f.Close()
+	if readErr != nil || string(raw) != "demo" {
+		t.Fatalf("archived content = (%q, %v), want %q", string(raw), readErr, "demo")
+	}
+
+	entries := prints.List("", time.Time{}, time.Time{})
+	if len(entries) != 1 {
+		t.Fatalf("recorded entries = %d, want 1", len(entries))
+	}
+	got := entries[0]
+	if !got.At.Equal(now) || got.User != "maria" || got.Machine != "LAB-01" ||
+		got.Document != "oficio.pdf" || got.Pages != 3 || got.Printer != "HP-Sala1" || got.File != wantFile {
+		t.Fatalf("recorded Print = %+v, unexpected fields", got)
+	}
+}
+
+func TestSendSkipsRecordAndArchiveWhenDisabledOrFailed(t *testing.T) {
+	ctx := context.Background()
+	tmpDir := t.TempDir()
+	printsPath := filepath.Join(tmpDir, "denali-prints.jsonl")
+	filesDir := filepath.Join(tmpDir, "denali-archives")
+
+	prints, err := record.OpenPrints(printsPath)
+	if err != nil {
+		t.Fatalf("OpenPrints: %v", err)
+	}
+
+	item1 := job.Job{ID: 501, Printer: "Denali", User: "maria", Document: "skip.pdf", TotalPages: 1, Status: job.StatusPaused}
+	live := openTestLive(t, settings.Settings{Virtual: "Denali", Real: "HP-Sala1"})
+
+	disabledFwd := &Forwarder{
+		Queue:    spool.NewMemory(item1),
+		Catalog:  printers.NewMemory(nil),
+		Live:     live,
+		Prints:   prints,
+		FilesDir: filesDir,
+		Record:   func() bool { return false },
+		Keep:     func() bool { return false },
+	}
+	if err := disabledFwd.Send(ctx, item1); err != nil {
+		t.Fatalf("disabled Send() error = %v", err)
+	}
+	if entries := prints.List("", time.Time{}, time.Time{}); len(entries) != 0 {
+		t.Fatalf("expected 0 recorded entries when disabled, got %d", len(entries))
+	}
+	if _, err := os.Stat(filesDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected no archive dir created when Keep=false, stat err = %v", err)
+	}
+
+	item2 := job.Job{ID: 502, Printer: "Denali", User: "maria", Document: "fail.pdf", TotalPages: 2, Status: job.StatusPaused}
+	failingFwd := &Forwarder{
+		Queue:    spool.NewMemory(item2),
+		Catalog:  failingCatalog{err: errors.New("printer offline")},
+		Live:     live,
+		Prints:   prints,
+		FilesDir: filesDir,
+		Record:   func() bool { return true },
+		Keep:     func() bool { return true },
+	}
+	if err := failingFwd.Send(ctx, item2); err == nil {
+		t.Fatal("expected Send() error when Catalog.Send fails")
+	}
+	if entries := prints.List("", time.Time{}, time.Time{}); len(entries) != 0 {
+		t.Fatalf("expected 0 recorded entries when Send fails, got %d", len(entries))
+	}
+	if _, err := os.Stat(filesDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected no archive files created when Send fails, stat err = %v", err)
 	}
 }
