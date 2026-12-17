@@ -692,3 +692,174 @@ func TestDirectoryAdministrator(t *testing.T) {
 		t.Fatalf("dirClient GET / after remove = (%d, %q), want 303 /login", resp.StatusCode, resp.Header.Get("Location"))
 	}
 }
+
+func TestQuotaSaveAndRecordCSVDownload(t *testing.T) {
+	tmpDir := t.TempDir()
+	live := openTestLive(t, settings.Settings{
+		Listen:        "127.0.0.1:8080",
+		AdminListen:   "127.0.0.1:8081",
+		AdminPassword: "admin-secret",
+	})
+
+	printsPath := filepath.Join(tmpDir, "denali-prints.jsonl")
+	quotasPath := filepath.Join(tmpDir, "denali-quotas.json")
+	filesDir := filepath.Join(tmpDir, "denali-archives")
+
+	prints, err := record.OpenPrints(printsPath)
+	if err != nil {
+		t.Fatalf("OpenPrints: %v", err)
+	}
+	quotas, err := record.OpenQuotas(quotasPath)
+	if err != nil {
+		t.Fatalf("OpenQuotas: %v", err)
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := record.SaveFile(filesDir, "1042-1.bin", []byte("archived-spool-bytes")); err != nil {
+		t.Fatalf("SaveFile: %v", err)
+	}
+	if err := prints.Add(record.Print{
+		At:       now.Add(-time.Minute),
+		User:     "maria",
+		Machine:  "LAB-01",
+		Document: "oficio.pdf",
+		Pages:    2,
+		Printer:  "HP-Sala1",
+		File:     "1042-1.bin",
+	}); err != nil {
+		t.Fatalf("Prints.Add(maria): %v", err)
+	}
+	if err := prints.Add(record.Print{
+		At:       now,
+		User:     "joao.souza",
+		Machine:  "SEC-14",
+		Document: "lista.xlsx",
+		Pages:    6,
+		Printer:  "HP-Sala1",
+		File:     "1043-2.bin",
+	}); err != nil {
+		t.Fatalf("Prints.Add(joao): %v", err)
+	}
+
+	book := directory.NewBook()
+	book.Replace([]directory.Account{
+		{User: "maria", Display: "Maria", Disabled: false},
+		{User: "joao.souza", Display: "Joao Souza", Disabled: false},
+	}, now)
+
+	srv := New(config.Config{Listen: "127.0.0.1:8080", Admin: "127.0.0.1:8081"}, live, printers.NewMemory(nil), nil, desk.New(""), nil)
+	srv.UseBook(book)
+	srv.UsePrints(prints, filesDir)
+	srv.UseQuotas(quotas)
+	ts, client := newAdminTestClient(t, srv)
+
+	csrf := signInOwner(t, client, ts.URL, "admin-secret")
+
+	// Save account quota for maria -> 3 pages / month.
+	resp, err := client.PostForm(ts.URL+"/quota", url.Values{
+		"csrf":   {csrf},
+		"scope":  {"account"},
+		"target": {"maria"},
+		"pages":  {"3"},
+		"period": {"month"},
+	})
+	if err != nil {
+		t.Fatalf("POST /quota error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/users?ok=quota" {
+		t.Fatalf("POST /quota = (%d, %q), want 303 /users?ok=quota", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	reopenedQuotas, err := record.OpenQuotas(quotasPath)
+	if err != nil {
+		t.Fatalf("OpenQuotas reload: %v", err)
+	}
+	if rule, ok := reopenedQuotas.RuleFor("maria"); !ok || rule.Pages != 3 || rule.Period != "month" {
+		t.Fatalf("reloaded RuleFor(maria) = (%+v, %v), want 3/month", rule, ok)
+	}
+
+	resp, err = client.Get(ts.URL + "/users?ok=quota")
+	if err != nil {
+		t.Fatalf("GET /users?ok=quota error = %v", err)
+	}
+	usersBody := readBody(t, resp)
+	for _, want := range []string{"Quota saved.", "2 / 3"} {
+		if !strings.Contains(usersBody, want) {
+			t.Fatalf("GET /users?ok=quota missing %q:\n%s", want, usersBody)
+		}
+	}
+
+	// GET /record shows Download link for 1042-1.bin and File expired for missing 1043-2.bin.
+	resp, err = client.Get(ts.URL + "/record")
+	if err != nil {
+		t.Fatalf("GET /record error = %v", err)
+	}
+	recBody := readBody(t, resp)
+	for _, want := range []string{"/record/file?name=1042-1.bin", "File expired", "oficio.pdf", "lista.xlsx"} {
+		if !strings.Contains(recBody, want) {
+			t.Fatalf("GET /record missing %q:\n%s", want, recBody)
+		}
+	}
+
+	// GET /record.csv?user=maria returns filtered CSV with RFC3339 timestamp.
+	resp, err = client.Get(ts.URL + "/record.csv?user=maria")
+	if err != nil {
+		t.Fatalf("GET /record.csv error = %v", err)
+	}
+	csvCT := resp.Header.Get("Content-Type")
+	csvCD := resp.Header.Get("Content-Disposition")
+	csvBody := readBody(t, resp)
+	if csvCT != "text/csv; charset=utf-8" || !strings.Contains(csvCD, "denali-prints.csv") {
+		t.Fatalf("CSV headers Content-Type=%q Content-Disposition=%q", csvCT, csvCD)
+	}
+	if !strings.Contains(csvBody, "when,user,computer,document,pages,printer\n") {
+		t.Fatalf("CSV missing header:\n%s", csvBody)
+	}
+	if !strings.Contains(csvBody, now.Add(-time.Minute).Format(time.RFC3339)) || !strings.Contains(csvBody, "oficio.pdf") {
+		t.Fatalf("CSV missing filtered maria row:\n%s", csvBody)
+	}
+	if strings.Contains(csvBody, "lista.xlsx") {
+		t.Fatalf("CSV unexpectedly included joao row:\n%s", csvBody)
+	}
+
+	// GET /record/file serves valid archive and rejects path traversal.
+	resp, err = client.Get(ts.URL + "/record/file?name=1042-1.bin")
+	if err != nil {
+		t.Fatalf("GET /record/file valid error = %v", err)
+	}
+	fileCT := resp.Header.Get("Content-Type")
+	fileBody := readBody(t, resp)
+	if resp.StatusCode != http.StatusOK || fileCT != "application/octet-stream" || fileBody != "archived-spool-bytes" {
+		t.Fatalf("GET /record/file = (%d, %q, %q)", resp.StatusCode, fileCT, fileBody)
+	}
+
+	resp, err = client.Get(ts.URL + "/record/file?name=../secret")
+	if err != nil {
+		t.Fatalf("GET /record/file traversal error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /record/file traversal status = %d, want 404", resp.StatusCode)
+	}
+
+	// POST /access persists record_prints, keep_files, and keep_days.
+	resp, err = client.PostForm(ts.URL+"/access", url.Values{
+		"csrf":          {csrf},
+		"listen":        {"127.0.0.1:8080"},
+		"admin_listen":  {"127.0.0.1:8081"},
+		"date_format":   {"iso"},
+		"language":      {"en"},
+		"record_prints": {"on"},
+		"keep_files":    {"on"},
+		"keep_days":     {"14"},
+	})
+	if err != nil {
+		t.Fatalf("POST /access error = %v", err)
+	}
+	resp.Body.Close()
+	saved := live.Get()
+	if !saved.RecordPrints || !saved.KeepFiles || saved.KeepDays != 14 {
+		t.Fatalf("saved access flags = (%v, %v, %d), want (true, true, 14)", saved.RecordPrints, saved.KeepFiles, saved.KeepDays)
+	}
+}

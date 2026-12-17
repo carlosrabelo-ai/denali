@@ -35,6 +35,7 @@ import (
 const (
 	defaultSyncMinutes   = 15
 	directorySyncTimeout = 20 * time.Second
+	defaultKeepDays      = 7
 )
 
 type webHost struct {
@@ -223,10 +224,32 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 	dir := &directory.Current{Lookup: lookupDir}
 
+	prints, err := record.OpenPrints(roots.Prints())
+	if err != nil {
+		return err
+	}
+	quotas, err := record.OpenQuotas(roots.Quotas())
+	if err != nil {
+		return err
+	}
+
+	quotaPermit := func(item job.Job) (bool, string) {
+		rule, ok := quotas.RuleFor(item.User, book.Groups(item.User)...)
+		if !ok {
+			return true, ""
+		}
+		used := prints.Used(item.User, record.Start(time.Now().UTC(), rule.Period))
+		if used+item.TotalPages > rule.Pages {
+			return false, "quota"
+		}
+		return true, ""
+	}
+
 	decision := &gate.Gate{
 		Dir:    dir,
 		Book:   book,
 		Denied: blocks.Has,
+		Quota:  quotaPermit,
 	}
 
 	var name string
@@ -279,17 +302,56 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 
 	fwd := &forward.Forwarder{
-		Queue:   queue,
-		Catalog: catalog,
-		Live:    live,
-		Board:   board,
-		Virtual: queue.Name,
+		Queue:    queue,
+		Catalog:  catalog,
+		Live:     live,
+		Board:    board,
+		Virtual:  queue.Name,
+		Prints:   prints,
+		FilesDir: roots.Files(),
+		Record:   func() bool { return live.Get().RecordPrints },
+		Keep:     func() bool { return live.Get().KeepFiles },
+		KeepDays: func() int {
+			s := live.Get()
+			if !s.KeepFiles && s.KeepDays <= 0 {
+				return defaultKeepDays
+			}
+			return s.KeepDays
+		},
 	}
 
 	page := web.New(queue, board)
 	page.UsePassword(func() string { return live.Get().StationPassword })
 	page.UseDirectory(lookupDir)
 	page.UseStaff(func(user string) bool { return account.Listed(live.Get().Administrators, user) })
+	page.UsePermit(quotaPermit)
+	page.UseRemain(func(user string) (uint32, bool) {
+		rule, ok := quotas.RuleFor(user, book.Groups(user)...)
+		if !ok {
+			return 0, false
+		}
+		used := prints.Used(user, record.Start(time.Now().UTC(), rule.Period))
+		if used >= rule.Pages {
+			return 0, true
+		}
+		return rule.Pages - used, true
+	})
+	page.UseSpend(func(user string) web.Spend {
+		rule, ok := quotas.RuleFor(user, book.Groups(user)...)
+		period := "month"
+		var limit uint32
+		if ok {
+			period = rule.Period
+			limit = rule.Pages
+		}
+		start := record.Start(time.Now().UTC(), period)
+		return web.Spend{
+			Pages:  prints.Used(user, start),
+			Limit:  limit,
+			Period: period,
+			Items:  prints.List(user, start, time.Time{}),
+		}
+	})
 	page.UseLanguage(func() string { return live.Get().Language })
 	page.UseDate(func() string { return live.Get().DateFormat })
 	page.UseRelease(func(sendCtx context.Context, item job.Job) error {
@@ -310,6 +372,8 @@ func Run(ctx context.Context, cfg config.Config) error {
 	adminPage.Watch(queue)
 	adminPage.UseBook(book)
 	adminPage.UseBlocks(blocks)
+	adminPage.UsePrints(prints, roots.Files())
+	adminPage.UseQuotas(quotas)
 	adminPage.UseSync(func(reqCtx context.Context) error {
 		return syncOnce(reqCtx, dir, live, book, roots.Accounts(), cfg.Demo)
 	})

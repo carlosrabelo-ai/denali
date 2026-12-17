@@ -40,6 +40,7 @@
         <a href="/">{{.Text.PagePrinters}}</a>
         <a href="/directory">{{.Text.PageDirectory}}</a>
         <a href="/users">{{.Text.PageUsers}}</a>
+        <a href="/record">{{.Text.PageRecord}}</a>
         <a href="/access">{{.Text.PageAccess}}</a>
         {{if .StationURL}}<a href="{{.StationURL}}">{{.Text.NavStation}}</a>{{end}}
         <form class="inline-form" method="post" action="/logout">
@@ -246,6 +247,7 @@
                 <th>{{.Text.ColUser}}</th>
                 <th>{{.Text.ColDisplay}}</th>
                 <th>{{.Text.ColState}}</th>
+                <th>{{.Text.UsersUsed}}</th>
                 <th>{{.Text.ColActions}}</th>
               </tr>
             </thead>
@@ -255,6 +257,7 @@
                   <td data-label="{{$.Text.ColUser}}">{{.User}}</td>
                   <td data-label="{{$.Text.ColDisplay}}">{{.Display}}</td>
                   <td data-label="{{$.Text.ColState}}"><span class="tag{{if .Disabled}} warn{{end}}">{{.StateLabel}}</span></td>
+                  <td data-label="{{$.Text.UsersUsed}}">{{.Usage}}</td>
                   <td data-label="{{$.Text.ColActions}}">
                     <form class="inline-form" method="post" action="/users">
                       <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -361,6 +364,96 @@
           <button type="submit">{{.Text.UsersAdminsAdd}}</button>
         </form>
       </section>
+
+      <section class="card">
+        <h2>{{.Text.QuotaTitle}}</h2>
+        <p class="lead">{{.Text.QuotaLead}}</p>
+        <form method="post" action="/quota">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <div class="field">
+            <label for="quota_scope">{{.Text.QuotaScope}}</label>
+            <select id="quota_scope" name="scope">
+              <option value="all">{{.Text.QuotaAll}}</option>
+              <option value="group">{{.Text.QuotaGroup}}</option>
+              <option value="account">{{.Text.QuotaAccount}}</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="quota_target">{{.Text.QuotaTarget}}</label>
+            <input id="quota_target" name="target" type="text">
+          </div>
+          <div class="field">
+            <label for="quota_pages">{{.Text.QuotaPages}}</label>
+            <input id="quota_pages" name="pages" type="number" min="0" value="0" required>
+          </div>
+          <div class="field">
+            <label for="quota_period">{{.Text.QuotaPeriod}}</label>
+            <select id="quota_period" name="period">
+              <option value="day">{{.Text.PeriodDay}}</option>
+              <option value="week">{{.Text.PeriodWeek}}</option>
+              <option value="month" selected>{{.Text.PeriodMonth}}</option>
+            </select>
+          </div>
+          <button type="submit">{{.Text.QuotaSave}}</button>
+        </form>
+      </section>
+    {{else if eq .Page "record"}}
+      <h1>{{.Text.RecordTitle}}</h1>
+      <p class="lead">{{.Text.RecordLead}}</p>
+
+      <section class="card">
+        <form method="get" action="/record">
+          <div class="field">
+            <label for="rec_user">{{.Text.RecordUser}}</label>
+            <input id="rec_user" name="user" type="text" value="{{.FilterUser}}">
+          </div>
+          <div class="field">
+            <label for="rec_from">{{.Text.RecordFrom}}</label>
+            <input id="rec_from" name="from" type="date" value="{{.FilterFrom}}">
+          </div>
+          <div class="field">
+            <label for="rec_to">{{.Text.RecordTo}}</label>
+            <input id="rec_to" name="to" type="date" value="{{.FilterTo}}">
+          </div>
+          <div class="actions">
+            <button type="submit">{{.Text.RecordFilter}}</button>
+            <a class="btn secondary" href="/record.csv{{if .CSVQuery}}?{{.CSVQuery}}{{end}}">{{.Text.RecordCSV}}</a>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        {{if .Records}}
+          <table>
+            <thead>
+              <tr>
+                <th>{{.Text.ColWhen}}</th>
+                <th>{{.Text.ColUser}}</th>
+                <th>{{.Text.ColMachine}}</th>
+                <th>{{.Text.ColDocument}}</th>
+                <th>{{.Text.ColPages}}</th>
+                <th>{{.Text.ColPrinter}}</th>
+                <th>{{.Text.ColFile}}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .Records}}
+                <tr>
+                  <td data-label="{{$.Text.ColWhen}}">{{.At}}</td>
+                  <td data-label="{{$.Text.ColUser}}">{{.User}}</td>
+                  <td data-label="{{$.Text.ColMachine}}">{{.Machine}}</td>
+                  <td data-label="{{$.Text.ColDocument}}">{{.Document}}</td>
+                  <td data-label="{{$.Text.ColPages}}">{{.Pages}}</td>
+                  <td data-label="{{$.Text.ColPrinter}}">{{.Printer}}</td>
+                  <td data-label="{{$.Text.ColFile}}">{{if .HasFile}}<a class="btn secondary" href="/record/file?name={{.File}}">{{$.Text.RecordDownload}}</a>{{else if .File}}<span class="empty">{{$.Text.RecordExpired}}</span>{{end}}</td>
+                </tr>
+              {{end}}
+            </tbody>
+          </table>
+        {{else}}
+          <p class="empty">{{.Text.RecordEmpty}}</p>
+        {{end}}
+      </section>
     {{else if eq .Page "access"}}
       <h1>{{.Text.AccessTitle}}</h1>
       <p class="lead">{{.Text.AccessLead}}</p>
@@ -398,6 +491,16 @@
           <div class="field">
             <label for="admin_password">{{.Text.AdminPassword}}</label>
             <input id="admin_password" name="admin_password" type="password" autocomplete="new-password">
+          </div>
+          <div class="field">
+            <label for="record_prints"><input id="record_prints" name="record_prints" type="checkbox"{{if .RecordPrints}} checked{{end}}> {{.Text.AccessRecord}}</label>
+          </div>
+          <div class="field">
+            <label for="keep_files"><input id="keep_files" name="keep_files" type="checkbox"{{if .KeepFiles}} checked{{end}}> {{.Text.AccessKeep}}</label>
+          </div>
+          <div class="field">
+            <label for="keep_days">{{.Text.AccessDays}}</label>
+            <input id="keep_days" name="keep_days" type="number" min="0" value="{{.KeepDays}}">
           </div>
           <p class="lead">{{.Text.KeepPassword}}</p>
           <button type="submit">{{.Text.SaveAccess}}</button>

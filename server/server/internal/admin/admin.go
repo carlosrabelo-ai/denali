@@ -4,6 +4,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/carlosrabelo/denali/server/server/internal/i18n"
@@ -11,6 +12,8 @@ import (
 	"github.com/carlosrabelo/denali/server/server/internal/stamp"
 	"github.com/carlosrabelo/denali/server/server/internal/ui"
 )
+
+const defaultKeepDays = 7
 
 // ServeHTTP enforces security headers and dispatches administration routes.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +62,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/administrators":
 		s.saveAdministrators(w, r)
+	case "/quota":
+		s.saveQuota(w, r)
+	case "/record":
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			writeTextError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		if !s.authenticated(r) {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		s.show(w, r, "record")
+	case "/record.csv":
+		s.serveRecordCSV(w, r)
+	case "/record/file":
+		s.serveRecordFile(w, r)
 	case "/access":
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
@@ -95,26 +114,36 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request, page string) {
 		notice = i18n.T(lang, "notice.administrator")
 	case "admin_removed":
 		notice = i18n.T(lang, "notice.administrator_removed")
+	case "quota":
+		notice = i18n.T(lang, "notice.quota_saved")
 	case "failed":
 		notice = i18n.T(lang, "notice.failed")
 		noticeErr = true
 	}
 
+	keepDays := cur.KeepDays
+	if !cur.KeepFiles && keepDays <= 0 {
+		keepDays = defaultKeepDays
+	}
+
 	data := pageData{
-		Page:        page,
-		Style:       ui.Style,
-		Lang:        lang,
-		CSRF:        s.ensureCSRF(w, r),
-		StationURL:  s.currentStationURL(),
-		Notice:      notice,
-		NoticeError: noticeErr,
-		Virtual:     cur.Virtual,
-		Real:        cur.Real,
-		Listen:      listen,
-		AdminListen: adminListen,
-		DateFormat:  stamp.Key(cur.DateFormat),
-		Language:    lang,
-		Text:        buildLabels(lang),
+		Page:         page,
+		Style:        ui.Style,
+		Lang:         lang,
+		CSRF:         s.ensureCSRF(w, r),
+		StationURL:   s.currentStationURL(),
+		Notice:       notice,
+		NoticeError:  noticeErr,
+		Virtual:      cur.Virtual,
+		Real:         cur.Real,
+		Listen:       listen,
+		AdminListen:  adminListen,
+		DateFormat:   stamp.Key(cur.DateFormat),
+		Language:     lang,
+		RecordPrints: cur.RecordPrints,
+		KeepFiles:    cur.KeepFiles,
+		KeepDays:     keepDays,
+		Text:         buildLabels(lang),
 	}
 
 	switch page {
@@ -161,6 +190,8 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request, page string) {
 		s.populateDirectory(r, &data, cur, lang)
 	case "users":
 		s.populateUsers(&data, cur, lang)
+	case "record":
+		s.populateRecord(r, &data, cur, lang)
 	}
 
 	s.render(w, data)
@@ -255,6 +286,16 @@ func (s *Server) saveAccess(w http.ResponseWriter, r *http.Request) {
 	cur.AdminListen = adminListen
 	cur.DateFormat = stamp.Key(r.FormValue("date_format"))
 	cur.Language = i18n.Normalize(r.FormValue("language"))
+	cur.RecordPrints = r.FormValue("record_prints") != ""
+	cur.KeepFiles = r.FormValue("keep_files") != ""
+	if rawDays := strings.TrimSpace(r.FormValue("keep_days")); rawDays != "" {
+		days, err := strconv.Atoi(rawDays)
+		if err != nil || days < 0 {
+			http.Redirect(w, r, "/access?ok=failed", http.StatusSeeOther)
+			return
+		}
+		cur.KeepDays = days
+	}
 	if p := r.FormValue("station_password"); p != "" {
 		cur.StationPassword = p
 	}

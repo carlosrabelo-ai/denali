@@ -74,6 +74,9 @@ type Server struct {
 	stationURL func() string
 	book       *directory.Book
 	blocks     *record.Blocks
+	prints     *record.Prints
+	filesDir   string
+	quotas     *record.Quotas
 	syncFn     func(context.Context) error
 }
 
@@ -85,6 +88,7 @@ type pageLabels struct {
 	PagePrinters      string
 	PageDirectory     string
 	PageUsers         string
+	PageRecord        string
 	PageAccess        string
 	LoginLead         string
 	LoginClosed       string
@@ -115,6 +119,9 @@ type pageLabels struct {
 	ColState          string
 	ColActions        string
 	ColAction         string
+	ColWhen           string
+	ColPrinter        string
+	ColFile           string
 	DirTitle          string
 	DirLead           string
 	DirStatus         string
@@ -148,6 +155,30 @@ type pageLabels struct {
 	UsersAdminsAdd    string
 	UsersAdminsRemove string
 	UsersEmptyAdmins  string
+	UsersUsed         string
+	QuotaTitle        string
+	QuotaLead         string
+	QuotaScope        string
+	QuotaAll          string
+	QuotaGroup        string
+	QuotaAccount      string
+	QuotaTarget       string
+	QuotaPages        string
+	QuotaPeriod       string
+	QuotaSave         string
+	PeriodDay         string
+	PeriodWeek        string
+	PeriodMonth       string
+	RecordTitle       string
+	RecordLead        string
+	RecordUser        string
+	RecordFrom        string
+	RecordTo          string
+	RecordFilter      string
+	RecordCSV         string
+	RecordDownload    string
+	RecordExpired     string
+	RecordEmpty       string
 	AccessTitle       string
 	AccessLead        string
 	Listen            string
@@ -162,6 +193,9 @@ type pageLabels struct {
 	StationPassword   string
 	AdminPassword     string
 	KeepPassword      string
+	AccessRecord      string
+	AccessKeep        string
+	AccessDays        string
 	SaveAccess        string
 }
 
@@ -188,8 +222,20 @@ type syncedRow struct {
 	User       string
 	Display    string
 	StateLabel string
+	Usage      string
 	Disabled   bool
 	Blocked    bool
+}
+
+type recordRow struct {
+	At       string
+	User     string
+	Machine  string
+	Document string
+	Pages    uint32
+	Printer  string
+	File     string
+	HasFile  bool
 }
 
 type pageData struct {
@@ -210,6 +256,11 @@ type pageData struct {
 	Synced             []syncedRow
 	Blocked            []string
 	Admins             []string
+	Records            []recordRow
+	FilterUser         string
+	FilterFrom         string
+	FilterTo           string
+	CSVQuery           string
 	DirBadgeState      string
 	DirBadgeLabel      string
 	SyncBadgeState     string
@@ -229,6 +280,9 @@ type pageData struct {
 	AdminListen        string
 	DateFormat         string
 	Language           string
+	RecordPrints       bool
+	KeepFiles          bool
+	KeepDays           int
 	Text               pageLabels
 }
 
@@ -492,6 +546,7 @@ func buildLabels(lang string) pageLabels {
 		PagePrinters:      i18n.T(lang, "page.printers"),
 		PageDirectory:     i18n.T(lang, "page.directory"),
 		PageUsers:         i18n.T(lang, "page.users"),
+		PageRecord:        i18n.T(lang, "page.record"),
 		PageAccess:        i18n.T(lang, "page.access"),
 		LoginLead:         i18n.T(lang, "login.admin_lead"),
 		LoginClosed:       i18n.T(lang, "login.closed"),
@@ -522,6 +577,9 @@ func buildLabels(lang string) pageLabels {
 		ColState:          i18n.T(lang, "col.state"),
 		ColActions:        i18n.T(lang, "col.actions"),
 		ColAction:         i18n.T(lang, "col.action"),
+		ColWhen:           i18n.T(lang, "col.when"),
+		ColPrinter:        i18n.T(lang, "col.printer"),
+		ColFile:           i18n.T(lang, "col.file"),
 		DirTitle:          i18n.T(lang, "directory.title"),
 		DirLead:           i18n.T(lang, "directory.lead"),
 		DirStatus:         i18n.T(lang, "directory.status"),
@@ -555,6 +613,30 @@ func buildLabels(lang string) pageLabels {
 		UsersAdminsAdd:    i18n.T(lang, "users.admins_add"),
 		UsersAdminsRemove: i18n.T(lang, "users.admins_remove"),
 		UsersEmptyAdmins:  i18n.T(lang, "users.empty_admins"),
+		UsersUsed:         i18n.T(lang, "users.used"),
+		QuotaTitle:        i18n.T(lang, "users.quota_title"),
+		QuotaLead:         i18n.T(lang, "users.quota_lead"),
+		QuotaScope:        i18n.T(lang, "users.quota_scope"),
+		QuotaAll:          i18n.T(lang, "users.quota_all"),
+		QuotaGroup:        i18n.T(lang, "users.quota_group"),
+		QuotaAccount:      i18n.T(lang, "users.quota_account"),
+		QuotaTarget:       i18n.T(lang, "users.quota_target"),
+		QuotaPages:        i18n.T(lang, "users.quota_pages"),
+		QuotaPeriod:       i18n.T(lang, "users.quota_period"),
+		QuotaSave:         i18n.T(lang, "users.quota_save"),
+		PeriodDay:         i18n.T(lang, "period.day_label"),
+		PeriodWeek:        i18n.T(lang, "period.week_label"),
+		PeriodMonth:       i18n.T(lang, "period.month_label"),
+		RecordTitle:       i18n.T(lang, "record.title"),
+		RecordLead:        i18n.T(lang, "record.lead"),
+		RecordUser:        i18n.T(lang, "record.user"),
+		RecordFrom:        i18n.T(lang, "record.from"),
+		RecordTo:          i18n.T(lang, "record.to"),
+		RecordFilter:      i18n.T(lang, "record.filter"),
+		RecordCSV:         i18n.T(lang, "record.csv"),
+		RecordDownload:    i18n.T(lang, "record.download"),
+		RecordExpired:     i18n.T(lang, "record.expired"),
+		RecordEmpty:       i18n.T(lang, "record.empty"),
 		AccessTitle:       i18n.T(lang, "access.title"),
 		AccessLead:        i18n.T(lang, "access.lead"),
 		Listen:            i18n.T(lang, "access.listen"),
@@ -569,6 +651,9 @@ func buildLabels(lang string) pageLabels {
 		StationPassword:   i18n.T(lang, "access.station_password"),
 		AdminPassword:     i18n.T(lang, "access.admin_password"),
 		KeepPassword:      i18n.T(lang, "access.keep_password"),
+		AccessRecord:      i18n.T(lang, "access.record"),
+		AccessKeep:        i18n.T(lang, "access.keep"),
+		AccessDays:        i18n.T(lang, "access.days"),
 		SaveAccess:        i18n.T(lang, "access.save"),
 	}
 }
