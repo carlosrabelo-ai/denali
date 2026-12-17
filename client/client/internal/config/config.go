@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/carlosrabelo/denali/client/client/internal/register"
 )
 
 // Config holds how this workstation communicates with the Denali server.
@@ -30,6 +32,10 @@ type Config struct {
 	Report bool
 	// Demo signs into the local demo server.
 	Demo bool
+	// Ready runs after registration and after session re-authentication.
+	Ready func(register.Client)
+	// Notice runs asynchronously when newly held jobs are discovered.
+	Notice func([]register.Hold)
 }
 
 // Parse reads args. An empty list uses default settings; --demo is the only accepted flag.
