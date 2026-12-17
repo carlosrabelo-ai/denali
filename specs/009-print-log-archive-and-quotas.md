@@ -1,6 +1,6 @@
 # 009 — Print log, archive, and quotas
 
-- Status: `draft`
+- Status: `implementing`
 - Depends on: `002, 004, 007, 008`
 
 ## Goal
@@ -58,7 +58,7 @@ From [000-constitution.md](000-constitution.md):
 
 Check a box only in the change that implements that task. One change implements one task and stops. Set this spec to `done` in [INDEX.md](INDEX.md) only when every box is checked. Prefer one git commit per task. Keep each task atomic — do not join independent deliverables with "and".
 
-- [ ] 009.1 Print log, spool archive, and quota stores (`record`) — implement `record/{prints,archive,quota}.go` and `record_test.go`, verified by `go test -v ./server/internal/record`.
+- [x] 009.1 Print log, spool archive, and quota stores (`record`) — implement `record/{prints,archive,quota}.go` and `record_test.go`, verified by `go test -v ./server/internal/record`.
 - [ ] 009.2 Forwarder print recording and spool capture (`forward`) — implement `keepFile` and `record` in `forward/forward.go` and update `forward_test.go`, verified by `go test -v ./server/internal/forward`.
 - [ ] 009.3 Localization and Release Station `/usage` + quota enforcement (`i18n`, `web`) — add usage/record/quota keys to `i18n`, add `/usage` and quota check in `web/`, and test with `web_test.go`, verified by `go test -v ./server/internal/web`.
 - [ ] 009.4 Admin Record tab, Quota form, Access toggles, and `station.Run` wiring — implement `/record`, `/record.csv`, `/record/file`, `/quota`, `record_prints`/`keep_files`/`keep_days` in `admin/` and wire `Prints`/`Quotas`/`Gate.Quota` in `station.go`, verified by `make test && make quality`.
