@@ -12,18 +12,24 @@
   <main class="wrap">
     <section class="card login-card">
       <h1>{{.Text.Brand}}</h1>
-      <p class="lead">{{.Text.LoginLead}}</p>
+      <p class="lead">{{if .DirectoryLogin}}{{.Text.LoginDirLead}}{{else}}{{.Text.LoginLead}}{{end}}</p>
       {{if not .Open}}
         <div class="notice error">{{.Text.LoginClosed}}</div>
       {{end}}
       {{if .LoginError}}
-        <div class="notice error">{{.Text.LoginBad}}</div>
+        <div class="notice error">{{if .DirectoryLogin}}{{.Text.LoginBadDir}}{{else}}{{.Text.LoginBad}}{{end}}</div>
       {{end}}
       <form method="post" action="/login">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
+        {{if .DirectoryLogin}}
+          <div class="field">
+            <label for="user">{{.Text.LoginUser}}</label>
+            <input id="user" name="user" type="text" autocomplete="username" autofocus required>
+          </div>
+        {{end}}
         <div class="field">
           <label for="password">{{.Text.LoginPassword}}</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+          <input id="password" name="password" type="password" autocomplete="current-password"{{if not .DirectoryLogin}} autofocus{{end}} required>
         </div>
         <button type="submit">{{.Text.LoginSubmit}}</button>
       </form>
@@ -46,7 +52,7 @@
 
   <main class="wrap">
     <h1>{{.Text.StationTitle}}</h1>
-    <p class="lead">{{.Text.StationLead}}</p>
+    <p class="lead">{{if .OwnOnly}}{{.Text.StationOwn}}{{else}}{{.Text.StationLead}}{{end}}</p>
 
     {{if .Notice}}
       <div class="notice{{if .NoticeError}} error{{end}}">{{.Notice}}</div>

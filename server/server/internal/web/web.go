@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/carlosrabelo/denali/server/server/internal/desk"
+	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/i18n"
 	"github.com/carlosrabelo/denali/server/server/internal/job"
 	"github.com/carlosrabelo/denali/server/server/internal/spool"
@@ -32,6 +33,8 @@ type Server struct {
 	mu       sync.RWMutex
 	sessions map[string]seat
 	password func() string
+	dir      func() directory.Directory
+	staffFn  func(string) bool
 	release  func(context.Context, job.Job) error
 	lang     func() string
 	date     func() string
@@ -45,6 +48,7 @@ type pageLabels struct {
 	NavLogout     string
 	StationTitle  string
 	StationLead   string
+	StationOwn    string
 	StationQueue  string
 	StationNoQ    string
 	StationWait   string
@@ -52,9 +56,12 @@ type pageLabels struct {
 	StationHeld   string
 	LoginTitle    string
 	LoginLead     string
+	LoginDirLead  string
+	LoginUser     string
 	LoginPassword string
 	LoginSubmit   string
 	LoginBad      string
+	LoginBadDir   string
 	LoginClosed   string
 	ColID         string
 	ColUser       string
@@ -95,21 +102,23 @@ type eventRow struct {
 }
 
 type pageData struct {
-	Page        string
-	Style       template.CSS
-	Lang        string
-	CSRF        string
-	Open        bool
-	LoginError  bool
-	Printer     string
-	Waiting     int
-	TotalPages  uint32
-	Notice      string
-	NoticeError bool
-	AdminURL    string
-	Held        []heldRow
-	Events      []eventRow
-	Text        pageLabels
+	Page           string
+	Style          template.CSS
+	Lang           string
+	CSRF           string
+	Open           bool
+	DirectoryLogin bool
+	OwnOnly        bool
+	LoginError     bool
+	Printer        string
+	Waiting        int
+	TotalPages     uint32
+	Notice         string
+	NoticeError    bool
+	AdminURL       string
+	Held           []heldRow
+	Events         []eventRow
+	Text           pageLabels
 }
 
 // New constructs a release station Server backed by queue and board.
@@ -132,6 +141,20 @@ func (s *Server) UsePassword(fn func() string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.password = fn
+}
+
+// UseDirectory registers the callback returning the active directory provider.
+func (s *Server) UseDirectory(fn func() directory.Directory) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dir = fn
+}
+
+// UseStaff registers the callback reporting whether a directory user has operator access.
+func (s *Server) UseStaff(fn func(string) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.staffFn = fn
 }
 
 // UseRelease registers the callback invoked to release a held job.
@@ -195,7 +218,8 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 		writeTextError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if !s.authenticated(r) {
+	user, ok := s.sessionUser(r)
+	if !ok {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
@@ -204,6 +228,16 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	dateKey := s.currentDateKey()
 	printer := s.board.Printer()
 	entries, events := s.board.Snapshot()
+
+	isOp := s.operator(user)
+	ownOnly := !isOp
+	adminURL := ""
+	if isOp {
+		adminURL = s.currentAdminURL()
+	} else {
+		entries = ownJobs(entries, user)
+		events = ownEvents(events, user)
+	}
 
 	var totalPages uint32
 	held := make([]heldRow, 0, len(entries))
@@ -247,12 +281,13 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 		Style:       ui.Style,
 		Lang:        lang,
 		CSRF:        s.ensureCSRF(w, r),
+		OwnOnly:     ownOnly,
 		Printer:     printer,
 		Waiting:     len(held),
 		TotalPages:  totalPages,
 		Notice:      notice,
 		NoticeError: noticeErr,
-		AdminURL:    s.currentAdminURL(),
+		AdminURL:    adminURL,
 		Held:        held,
 		Events:      eventRows,
 		Text:        buildLabels(lang),
@@ -262,13 +297,14 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, loginErr bool) {
 	lang := s.currentLang()
 	s.render(w, pageData{
-		Page:       "login",
-		Style:      ui.Style,
-		Lang:       lang,
-		CSRF:       s.ensureCSRF(w, r),
-		Open:       s.open(),
-		LoginError: loginErr,
-		Text:       buildLabels(lang),
+		Page:           "login",
+		Style:          ui.Style,
+		Lang:           lang,
+		CSRF:           s.ensureCSRF(w, r),
+		Open:           s.open(),
+		DirectoryLogin: s.ldap() != nil,
+		LoginError:     loginErr,
+		Text:           buildLabels(lang),
 	})
 }
 
@@ -323,6 +359,7 @@ func buildLabels(lang string) pageLabels {
 		NavLogout:     i18n.T(lang, "nav.logout"),
 		StationTitle:  i18n.T(lang, "station.title"),
 		StationLead:   i18n.T(lang, "station.lead"),
+		StationOwn:    i18n.T(lang, "station.own"),
 		StationQueue:  i18n.T(lang, "station.printer"),
 		StationNoQ:    i18n.T(lang, "station.no_printer"),
 		StationWait:   i18n.T(lang, "station.waiting"),
@@ -330,9 +367,12 @@ func buildLabels(lang string) pageLabels {
 		StationHeld:   i18n.T(lang, "station.held"),
 		LoginTitle:    i18n.T(lang, "login.title"),
 		LoginLead:     i18n.T(lang, "login.lead"),
+		LoginDirLead:  i18n.T(lang, "login.directory_lead"),
+		LoginUser:     i18n.T(lang, "login.user"),
 		LoginPassword: i18n.T(lang, "login.password"),
 		LoginSubmit:   i18n.T(lang, "login.submit"),
 		LoginBad:      i18n.T(lang, "login.bad"),
+		LoginBadDir:   i18n.T(lang, "login.bad_directory"),
 		LoginClosed:   i18n.T(lang, "login.closed"),
 		ColID:         i18n.T(lang, "col.id"),
 		ColUser:       i18n.T(lang, "col.user"),

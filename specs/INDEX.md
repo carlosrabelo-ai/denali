@@ -40,7 +40,7 @@ Gates:
 | 005 | `done` | 002, 003, 004 | [Printer administration and live settings](005-printer-admin-and-live-settings.md) |
 | 006 | `done` | 002, 003, 004, 005 | [Windows spooler and service](006-windows-spooler-and-service.md) |
 | 007 | `done` | 002, 003, 004, 005 | [Directory sync and automatic release](007-directory-sync-and-auto-release.md) |
-| 008 | `implementing` | 002, 005, 007 | [Directory and users administration](008-directory-and-users-admin.md) |
+| 008 | `done` | 002, 005, 007 | [Directory and users administration](008-directory-and-users-admin.md) |
 | 009 | `draft` | 002, 004, 007, 008 | [Print log, archive, and quotas](009-print-log-archive-and-quotas.md) |
 | 010 | `draft` | 002, 007, 008, 009 | [Workstation sessions and client API](010-workstation-sessions-and-client-api.md) |
 | 011 | `draft` | 002, 010 | [Client registration and session loop](011-client-registration-and-session.md) |

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/carlosrabelo/denali/server/server/internal/desk"
+	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/forward"
 	"github.com/carlosrabelo/denali/server/server/internal/job"
 	"github.com/carlosrabelo/denali/server/server/internal/printers"
@@ -373,5 +374,171 @@ func TestHomeRendersReasonTag(t *testing.T) {
 	}
 	if !strings.Contains(body, `<span class="tag">Recebendo</span>`) {
 		t.Fatalf("expected Portuguese receiving tag in HTML:\n%s", body)
+	}
+}
+
+func TestLDAPReplacesStationPassword(t *testing.T) {
+	srv := New(spool.NewMemory(), desk.New("Denali"))
+	srv.UsePassword(func() string { return "denali" })
+	srv.UseDirectory(func() directory.Directory { return directory.Demo() })
+	ts, client := newTestClient(t, srv)
+
+	resp, err := client.Get(ts.URL + "/login")
+	if err != nil {
+		t.Fatalf("GET /login error = %v", err)
+	}
+	loginHTML := readBody(t, resp)
+	if !strings.Contains(loginHTML, `name="user"`) {
+		t.Fatalf("expected directory username input in /login HTML:\n%s", loginHTML)
+	}
+	csrf := extractCSRF(t, loginHTML)
+
+	for _, attempt := range []url.Values{
+		{"csrf": {csrf}, "password": {"denali"}},
+		{"csrf": {csrf}, "user": {"maria"}, "password": {"denali"}},
+	} {
+		resp, err = client.PostForm(ts.URL+"/login", attempt)
+		if err != nil {
+			t.Fatalf("POST /login error = %v", err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login?err=1" {
+			t.Fatalf("station password attempt = (%d, %q), want 303 /login?err=1", resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+
+	resp, err = client.PostForm(ts.URL+"/login", url.Values{
+		"csrf":     {csrf},
+		"user":     {"maria"},
+		"password": {"maria"},
+	})
+	if err != nil {
+		t.Fatalf("POST /login directory error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" {
+		t.Fatalf("POST /login directory = (%d, %q), want 303 /", resp.StatusCode, resp.Header.Get("Location"))
+	}
+}
+
+func TestDirectoryUserSeesOnlyTheirJobs(t *testing.T) {
+	mariaJob := job.Job{ID: 1042, Printer: "Denali", User: "maria", Machine: "LAB-01", Document: "oficio.pdf", TotalPages: 2, Status: job.StatusPaused}
+	joaoJob := job.Job{ID: 1043, Printer: "Denali", User: "joao.souza", Machine: "SEC-14", Document: "lista.xlsx", TotalPages: 6, Status: job.StatusPaused}
+	dirJob := job.Job{ID: 1044, Printer: "Denali", User: "direcao", Machine: "DIR-02", Document: "aviso.docx", TotalPages: 1, Status: job.StatusPaused}
+
+	q := spool.NewMemory(mariaJob, joaoJob, dirJob)
+	board := desk.New("Denali")
+	board.Sync([]job.Job{mariaJob, joaoJob, dirJob})
+
+	srv := New(q, board)
+	srv.UseDirectory(func() directory.Directory { return directory.Demo() })
+	srv.UseStaff(func(user string) bool { return strings.EqualFold(user, "maria") })
+	srv.UseAdminURL(func() string { return "http://127.0.0.1:8081" })
+
+	ts, userClient := newTestClient(t, srv)
+	resp, err := userClient.Get(ts.URL + "/login")
+	if err != nil {
+		t.Fatalf("GET /login error = %v", err)
+	}
+	userCSRF := extractCSRF(t, readBody(t, resp))
+
+	resp, err = userClient.PostForm(ts.URL+"/login", url.Values{
+		"csrf":     {userCSRF},
+		"user":     {"joao.souza"},
+		"password": {"joao"},
+	})
+	if err != nil {
+		t.Fatalf("POST /login(joao.souza) error = %v", err)
+	}
+	resp.Body.Close()
+
+	resp, err = userClient.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatalf("user GET / error = %v", err)
+	}
+	homeBody := readBody(t, resp)
+	if !strings.Contains(homeBody, "Showing only your own print jobs.") {
+		t.Fatalf("non-admin view missing station.own notice:\n%s", homeBody)
+	}
+	if !strings.Contains(homeBody, "lista.xlsx") {
+		t.Fatalf("non-admin view missing own job:\n%s", homeBody)
+	}
+	for _, forbidden := range []string{"oficio.pdf", "aviso.docx", "http://127.0.0.1:8081"} {
+		if strings.Contains(homeBody, forbidden) {
+			t.Fatalf("non-admin view leaked %q:\n%s", forbidden, homeBody)
+		}
+	}
+
+	// Non-admin cannot release or cancel Maria's job 1042.
+	for _, action := range []string{"/release", "/cancel"} {
+		resp, err = userClient.PostForm(ts.URL+action, url.Values{
+			"csrf": {userCSRF},
+			"id":   {"1042"},
+		})
+		if err != nil {
+			t.Fatalf("POST %s forbidden error = %v", action, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?ok=failed" {
+			t.Fatalf("non-admin POST %s on other job = (%d, %q), want 303 /?ok=failed", action, resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+
+	// Non-admin CAN cancel own job 1043.
+	resp, err = userClient.PostForm(ts.URL+"/cancel", url.Values{
+		"csrf": {userCSRF},
+		"id":   {"1043"},
+	})
+	if err != nil {
+		t.Fatalf("POST /cancel own error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?ok=cancelled" {
+		t.Fatalf("non-admin POST /cancel own job = (%d, %q), want 303 /?ok=cancelled", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	// Directory admin Maria sees all remaining jobs and the Administration link.
+	_, adminClient := newTestClient(t, srv)
+	resp, err = adminClient.Get(ts.URL + "/login")
+	if err != nil {
+		t.Fatalf("admin GET /login error = %v", err)
+	}
+	adminCSRF := extractCSRF(t, readBody(t, resp))
+
+	resp, err = adminClient.PostForm(ts.URL+"/login", url.Values{
+		"csrf":     {adminCSRF},
+		"user":     {"maria"},
+		"password": {"maria"},
+	})
+	if err != nil {
+		t.Fatalf("POST /login(maria) error = %v", err)
+	}
+	resp.Body.Close()
+
+	resp, err = adminClient.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatalf("admin GET / error = %v", err)
+	}
+	adminHome := readBody(t, resp)
+	if strings.Contains(adminHome, "Showing only your own print jobs.") {
+		t.Fatalf("admin view unexpectedly showed station.own notice")
+	}
+	for _, want := range []string{"oficio.pdf", "aviso.docx", "http://127.0.0.1:8081"} {
+		if !strings.Contains(adminHome, want) {
+			t.Fatalf("admin view missing %q:\n%s", want, adminHome)
+		}
+	}
+
+	// Directory admin CAN act on another user's job (direcao's 1044).
+	resp, err = adminClient.PostForm(ts.URL+"/cancel", url.Values{
+		"csrf": {adminCSRF},
+		"id":   {"1044"},
+	})
+	if err != nil {
+		t.Fatalf("admin POST /cancel error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?ok=cancelled" {
+		t.Fatalf("admin POST /cancel = (%d, %q), want 303 /?ok=cancelled", resp.StatusCode, resp.Header.Get("Location"))
 	}
 }

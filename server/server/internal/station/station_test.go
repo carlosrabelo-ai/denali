@@ -221,7 +221,8 @@ func TestRunDemoServesReleaseStation(t *testing.T) {
 	tmpDir := t.TempDir()
 	settingsPath := filepath.Join(tmpDir, "denali-settings.json")
 	if err := settings.Save(settingsPath, settings.Settings{
-		Blocked: []string{"maria", "joao.souza"},
+		Blocked:        []string{"maria", "joao.souza"},
+		Administrators: []string{"maria"},
 	}); err != nil {
 		t.Fatalf("settings.Save() error = %v", err)
 	}
@@ -251,7 +252,8 @@ func TestRunDemoServesReleaseStation(t *testing.T) {
 	csrf := extractCSRF(t, loginHTML)
 	resp, err := client.PostForm(baseURL+"/login", url.Values{
 		"csrf":     {csrf},
-		"password": {settings.InitialPassword},
+		"user":     {"maria"},
+		"password": {"maria"},
 	})
 	if err != nil {
 		t.Fatalf("POST /login error = %v", err)
@@ -433,6 +435,19 @@ func TestRunDemoServesAdminAndLiveSettings(t *testing.T) {
 		t.Fatalf("admin POST /printers = (%d, %q), want 303 /?ok=printers", resp.StatusCode, resp.Header.Get("Location"))
 	}
 
+	resp, err = adminClient.PostForm(adminURL+"/administrators", url.Values{
+		"csrf":   {adminCSRF},
+		"action": {"add"},
+		"user":   {"maria"},
+	})
+	if err != nil {
+		t.Fatalf("admin POST /administrators error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/users?ok=admin" {
+		t.Fatalf("admin POST /administrators = (%d, %q), want 303 /users?ok=admin", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
 	resp, err = adminClient.PostForm(adminURL+"/access", url.Values{
 		"csrf":         {adminCSRF},
 		"listen":       {reboundAddr},
@@ -450,7 +465,7 @@ func TestRunDemoServesAdminAndLiveSettings(t *testing.T) {
 
 	stationClient := newTestHTTPClient(t)
 	reboundLogin := waitForOK(t, stationClient, reboundURL+"/login")
-	for _, want := range []string{"Entrar", "Senha"} {
+	for _, want := range []string{"Entrar", "Usuário", "Senha"} {
 		if !strings.Contains(reboundLogin, want) {
 			t.Fatalf("rebound Portuguese login missing %q:\n%s", want, reboundLogin)
 		}
@@ -459,7 +474,8 @@ func TestRunDemoServesAdminAndLiveSettings(t *testing.T) {
 	stationCSRF := extractCSRF(t, reboundLogin)
 	resp, err = stationClient.PostForm(reboundURL+"/login", url.Values{
 		"csrf":     {stationCSRF},
-		"password": {settings.InitialPassword},
+		"user":     {"maria"},
+		"password": {"maria"},
 	})
 	if err != nil {
 		t.Fatalf("rebound station POST /login error = %v", err)

@@ -198,7 +198,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 
 	book := directory.NewBook()
-	var dir directory.Directory
+	var lookupDir func() directory.Directory
 	if cfg.Demo {
 		items, passwords := demoAccounts(sample)
 		var demoDir *directory.Memory
@@ -211,7 +211,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 				book.Replace(demoItems, time.Now().UTC())
 			}
 		}
-		dir = &directory.Current{Lookup: func() directory.Directory { return demoDir }}
+		lookupDir = func() directory.Directory { return demoDir }
 	} else {
 		savedAccounts, loadErr := record.LoadAccounts(roots.Accounts())
 		if loadErr != nil {
@@ -219,8 +219,9 @@ func Run(ctx context.Context, cfg config.Config) error {
 		} else if !savedAccounts.At.IsZero() || len(savedAccounts.Accounts) > 0 {
 			book.Replace(toDirectoryAccounts(savedAccounts.Accounts), savedAccounts.At)
 		}
-		dir = &directory.Current{Lookup: func() directory.Directory { return openDirectory(live.Get()) }}
+		lookupDir = func() directory.Directory { return openDirectory(live.Get()) }
 	}
+	dir := &directory.Current{Lookup: lookupDir}
 
 	decision := &gate.Gate{
 		Dir:    dir,
@@ -287,6 +288,8 @@ func Run(ctx context.Context, cfg config.Config) error {
 
 	page := web.New(queue, board)
 	page.UsePassword(func() string { return live.Get().StationPassword })
+	page.UseDirectory(lookupDir)
+	page.UseStaff(func(user string) bool { return account.Listed(live.Get().Administrators, user) })
 	page.UseLanguage(func() string { return live.Get().Language })
 	page.UseDate(func() string { return live.Get().DateFormat })
 	page.UseRelease(func(sendCtx context.Context, item job.Job) error {

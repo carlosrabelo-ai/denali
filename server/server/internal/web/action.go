@@ -37,7 +37,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry, found := s.board.Find(id)
-	if !found || entry.Job.Spooling() {
+	if !found || entry.Job.Spooling() || !s.owns(r, entry.Job) {
 		http.Redirect(w, r, "/?ok=failed", http.StatusSeeOther)
 		return
 	}
@@ -66,6 +66,11 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCancel(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.parsePostJobID(w, r)
 	if !ok {
+		return
+	}
+	entry, found := s.board.Find(id)
+	if !found || !s.owns(r, entry.Job) {
+		http.Redirect(w, r, "/?ok=failed", http.StatusSeeOther)
 		return
 	}
 	if err := s.queue.Delete(r.Context(), id); err != nil {
