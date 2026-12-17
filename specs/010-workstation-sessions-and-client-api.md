@@ -1,6 +1,6 @@
 # 010 — Workstation sessions and client API
 
-- Status: `draft`
+- Status: `implementing`
 - Depends on: `002, 007, 008, 009`
 
 ## Goal
@@ -83,7 +83,7 @@ type Session struct {
 
 Check a box only in the change that implements that task. One change implements one task and stops. Set this spec to `done` in [INDEX.md](INDEX.md) only when every box is checked. Prefer one git commit per task. Keep each task atomic — do not join independent deliverables with "and".
 
-- [ ] 010.1 Workstation session store (`session`) — implement `server/server/internal/session/session.go` and `session_test.go`, verified by `go test -v ./server/internal/session`.
+- [x] 010.1 Workstation session store (`session`) — implement `server/server/internal/session/session.go` and `session_test.go`, verified by `go test -v ./server/internal/session`.
 - [ ] 010.2 Handoff tickets and `/enter` (`pass`, `web`) — implement `server/server/internal/pass/pass.go` (`pass_test.go`) and `GET /enter` in `web/`, verified by `go test -v ./server/internal/pass ./server/internal/web`.
 - [ ] 010.3 Client JSON HTTP API (`api`) — implement `server/server/internal/api/api.go` and `api_test.go` covering all 7 endpoints, verified by `go test -v ./server/internal/api`.
 - [ ] 010.4 Admin Sessions UI and `station.Run` wiring — add Sessions table (`POST /sessions/end`) + `i18n` keys to `admin/`, wire `session.Store`, `pass.Store`, and `/api/*` dispatch in `station.go`, verified by `curl` against `denali --demo` and `make test && make quality`.
