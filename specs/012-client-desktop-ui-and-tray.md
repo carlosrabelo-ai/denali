@@ -98,7 +98,7 @@ type Menu struct {
 Check a box only in the change that implements that task. One change implements one task and stops. Set this spec to `done` in [INDEX.md](INDEX.md) only when every box is checked. Prefer one git commit per task. Keep each task atomic — do not join independent deliverables with "and".
 
 - [x] 012.1 Single-instance coordination (`instance`) — implement `client/client/internal/instance/{instance_linux,instance_windows,instance_other}.go` and `instance_linux_test.go`, verified by `go test -v ./client/internal/instance`.
-- [ ] 012.2 Native connect and status dialogs (`form`) — implement `client/client/internal/form/{form,form_linux,form_windows,form_other}.go`, `dialog.py`, `status.py`, and `form_linux_test.go`, verified by `go test -v ./client/internal/form`.
+- [x] 012.2 Native connect and status dialogs (`form`) — implement `client/client/internal/form/{form,form_linux,form_windows,form_other}.go`, `dialog.py`, `status.py`, and `form_linux_test.go`, verified by `go test -v ./client/internal/form`.
 - [ ] 012.3 System tray (`tray`) — implement `client/client/internal/tray/{tray,tray_linux,tray_windows,tray_other}.go` and `tray_test.go`, verified by `go test -v ./client/internal/tray`.
 - [ ] 012.4 Client prefs, localization, and OS helpers (`panel`) — implement `client/client/internal/panel/{prefs,text,status,open_linux,open_windows,open_other,console_windows,console_other}.go`, verified by `go vet ./client/...`.
 - [ ] 012.5 Client panel orchestration and loopback UI (`panel`) — implement `client/client/internal/panel/{panel.go,page.html,theme.css}` and `panel_test.go`, verified by `go test -v ./client/internal/panel`.
