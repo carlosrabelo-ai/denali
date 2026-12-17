@@ -3,6 +3,7 @@ package admin
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/carlosrabelo/denali/server/server/internal/config"
 	"github.com/carlosrabelo/denali/server/server/internal/desk"
+	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/i18n"
 	"github.com/carlosrabelo/denali/server/server/internal/printers"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
@@ -53,70 +55,89 @@ type seat struct {
 	until time.Time
 }
 
-// Server serves HTTP routes for printer and access administration.
+// Server serves HTTP routes for printer, directory, and access administration.
 type Server struct {
 	cfg           config.Config
 	live          *settings.Live
 	catalog       printers.Catalog
 	sessionsStore any
 	board         *desk.Board
-	dir           any
+	dir           directory.Directory
 
 	mu         sync.RWMutex
 	sessions   map[string]seat
 	queues     Switcher
 	binder     Binder
 	stationURL func() string
+	book       *directory.Book
+	syncFn     func(context.Context) error
 }
 
 type pageLabels struct {
-	Brand           string
-	NavAdmin        string
-	NavStation      string
-	NavLogout       string
-	PagePrinters    string
-	PageAccess      string
-	LoginLead       string
-	LoginClosed     string
-	BadLogin        string
-	User            string
-	Password        string
-	Submit          string
-	PrintersTitle   string
-	PrintersLead    string
-	Virtual         string
-	Real            string
-	SavePrinters    string
-	ShareQueue      string
-	QueuesTitle     string
-	QueuesEmpty     string
-	QueueName       string
-	QueueSharing    string
-	HeldTitle       string
-	HeldEmpty       string
-	RecentTitle     string
-	RecentEmpty     string
-	ColID           string
-	ColUser         string
-	ColMachine      string
-	ColDocument     string
-	ColPages        string
-	ColAction       string
-	AccessTitle     string
-	AccessLead      string
-	Listen          string
-	AdminListen     string
-	DateFormat      string
-	DateISO         string
-	DateDMY         string
-	DateMDY         string
-	Language        string
-	LangEN          string
-	LangPT          string
-	StationPassword string
-	AdminPassword   string
-	KeepPassword    string
-	SaveAccess      string
+	Brand             string
+	NavAdmin          string
+	NavStation        string
+	NavLogout         string
+	PagePrinters      string
+	PageDirectory     string
+	PageAccess        string
+	LoginLead         string
+	LoginClosed       string
+	BadLogin          string
+	User              string
+	Password          string
+	Submit            string
+	PrintersTitle     string
+	PrintersLead      string
+	Virtual           string
+	Real              string
+	SavePrinters      string
+	ShareQueue        string
+	QueuesTitle       string
+	QueuesEmpty       string
+	QueueName         string
+	QueueSharing      string
+	HeldTitle         string
+	HeldEmpty         string
+	RecentTitle       string
+	RecentEmpty       string
+	ColID             string
+	ColUser           string
+	ColMachine        string
+	ColDocument       string
+	ColPages          string
+	ColAction         string
+	DirTitle          string
+	DirLead           string
+	DirStatus         string
+	DirSyncTitle      string
+	DirSyncAt         string
+	DirSyncEnabled    string
+	DirSyncNow        string
+	DirURL            string
+	DirBase           string
+	DirBind           string
+	DirPassword       string
+	DirPasswordStored string
+	DirDomain         string
+	DirGroup          string
+	DirSyncMinutes    string
+	DirSave           string
+	AccessTitle       string
+	AccessLead        string
+	Listen            string
+	AdminListen       string
+	DateFormat        string
+	DateISO           string
+	DateDMY           string
+	DateMDY           string
+	Language          string
+	LangEN            string
+	LangPT            string
+	StationPassword   string
+	AdminPassword     string
+	KeepPassword      string
+	SaveAccess        string
 }
 
 type queueRow struct {
@@ -139,29 +160,44 @@ type eventRow struct {
 }
 
 type pageData struct {
-	Page        string
-	Style       template.CSS
-	Lang        string
-	CSRF        string
-	Open        bool
-	LoginError  bool
-	StationURL  string
-	Notice      string
-	NoticeError bool
-	Virtual     string
-	Real        string
-	Queues      []queueRow
-	Held        []heldRow
-	Events      []eventRow
-	Listen      string
-	AdminListen string
-	DateFormat  string
-	Language    string
-	Text        pageLabels
+	Page               string
+	Style              template.CSS
+	Lang               string
+	CSRF               string
+	Open               bool
+	LoginError         bool
+	StationURL         string
+	Notice             string
+	NoticeError        bool
+	Virtual            string
+	Real               string
+	Queues             []queueRow
+	Held               []heldRow
+	Events             []eventRow
+	DirBadgeState      string
+	DirBadgeLabel      string
+	SyncBadgeState     string
+	SyncBadgeLabel     string
+	SyncSynced         bool
+	SyncAt             string
+	SyncEnabled        int
+	SyncFailure        string
+	LDAPURL            string
+	LDAPBase           string
+	LDAPBind           string
+	LDAPPasswordStored bool
+	LDAPDomain         string
+	LDAPGroup          string
+	SyncMinutes        int
+	Listen             string
+	AdminListen        string
+	DateFormat         string
+	Language           string
+	Text               pageLabels
 }
 
 // New constructs an administration Server.
-func New(cfg config.Config, live *settings.Live, catalog printers.Catalog, sessions any, board *desk.Board, dir any) *Server {
+func New(cfg config.Config, live *settings.Live, catalog printers.Catalog, sessions any, board *desk.Board, dir directory.Directory) *Server {
 	if board == nil {
 		board = desk.New("")
 	}
@@ -389,53 +425,70 @@ func (s *Server) currentStationURL() string {
 
 func buildLabels(lang string) pageLabels {
 	return pageLabels{
-		Brand:           i18n.T(lang, "brand"),
-		NavAdmin:        i18n.T(lang, "nav.admin"),
-		NavStation:      i18n.T(lang, "nav.station"),
-		NavLogout:       i18n.T(lang, "nav.logout"),
-		PagePrinters:    i18n.T(lang, "page.printers"),
-		PageAccess:      i18n.T(lang, "page.access"),
-		LoginLead:       i18n.T(lang, "access.admin_login_lead"),
-		LoginClosed:     i18n.T(lang, "login.closed"),
-		BadLogin:        i18n.T(lang, "access.bad_login"),
-		User:            i18n.T(lang, "access.user"),
-		Password:        i18n.T(lang, "login.password"),
-		Submit:          i18n.T(lang, "login.submit"),
-		PrintersTitle:   i18n.T(lang, "printers.title"),
-		PrintersLead:    i18n.T(lang, "printers.lead"),
-		Virtual:         i18n.T(lang, "printers.virtual"),
-		Real:            i18n.T(lang, "printers.real"),
-		SavePrinters:    i18n.T(lang, "printers.save"),
-		ShareQueue:      i18n.T(lang, "printers.share"),
-		QueuesTitle:     i18n.T(lang, "printers.queues"),
-		QueuesEmpty:     i18n.T(lang, "printers.empty"),
-		QueueName:       i18n.T(lang, "printers.name"),
-		QueueSharing:    i18n.T(lang, "printers.sharing"),
-		HeldTitle:       i18n.T(lang, "printers.held"),
-		HeldEmpty:       i18n.T(lang, "empty.held"),
-		RecentTitle:     i18n.T(lang, "printers.recent"),
-		RecentEmpty:     i18n.T(lang, "history.empty"),
-		ColID:           i18n.T(lang, "col.id"),
-		ColUser:         i18n.T(lang, "col.user"),
-		ColMachine:      i18n.T(lang, "col.machine"),
-		ColDocument:     i18n.T(lang, "col.document"),
-		ColPages:        i18n.T(lang, "col.pages"),
-		ColAction:       i18n.T(lang, "col.action"),
-		AccessTitle:     i18n.T(lang, "access.title"),
-		AccessLead:      i18n.T(lang, "access.lead"),
-		Listen:          i18n.T(lang, "access.listen"),
-		AdminListen:     i18n.T(lang, "access.admin_listen"),
-		DateFormat:      i18n.T(lang, "access.date_format"),
-		DateISO:         i18n.T(lang, "access.date_iso"),
-		DateDMY:         i18n.T(lang, "access.date_dmy"),
-		DateMDY:         i18n.T(lang, "access.date_mdy"),
-		Language:        i18n.T(lang, "access.language"),
-		LangEN:          i18n.T(lang, "lang.en"),
-		LangPT:          i18n.T(lang, "lang.pt"),
-		StationPassword: i18n.T(lang, "access.station_password"),
-		AdminPassword:   i18n.T(lang, "access.admin_password"),
-		KeepPassword:    i18n.T(lang, "access.keep_password"),
-		SaveAccess:      i18n.T(lang, "access.save"),
+		Brand:             i18n.T(lang, "brand"),
+		NavAdmin:          i18n.T(lang, "nav.admin"),
+		NavStation:        i18n.T(lang, "nav.station"),
+		NavLogout:         i18n.T(lang, "nav.logout"),
+		PagePrinters:      i18n.T(lang, "page.printers"),
+		PageDirectory:     i18n.T(lang, "page.directory"),
+		PageAccess:        i18n.T(lang, "page.access"),
+		LoginLead:         i18n.T(lang, "access.admin_login_lead"),
+		LoginClosed:       i18n.T(lang, "login.closed"),
+		BadLogin:          i18n.T(lang, "access.bad_login"),
+		User:              i18n.T(lang, "access.user"),
+		Password:          i18n.T(lang, "login.password"),
+		Submit:            i18n.T(lang, "login.submit"),
+		PrintersTitle:     i18n.T(lang, "printers.title"),
+		PrintersLead:      i18n.T(lang, "printers.lead"),
+		Virtual:           i18n.T(lang, "printers.virtual"),
+		Real:              i18n.T(lang, "printers.real"),
+		SavePrinters:      i18n.T(lang, "printers.save"),
+		ShareQueue:        i18n.T(lang, "printers.share"),
+		QueuesTitle:       i18n.T(lang, "printers.queues"),
+		QueuesEmpty:       i18n.T(lang, "printers.empty"),
+		QueueName:         i18n.T(lang, "printers.name"),
+		QueueSharing:      i18n.T(lang, "printers.sharing"),
+		HeldTitle:         i18n.T(lang, "printers.held"),
+		HeldEmpty:         i18n.T(lang, "empty.held"),
+		RecentTitle:       i18n.T(lang, "printers.recent"),
+		RecentEmpty:       i18n.T(lang, "history.empty"),
+		ColID:             i18n.T(lang, "col.id"),
+		ColUser:           i18n.T(lang, "col.user"),
+		ColMachine:        i18n.T(lang, "col.machine"),
+		ColDocument:       i18n.T(lang, "col.document"),
+		ColPages:          i18n.T(lang, "col.pages"),
+		ColAction:         i18n.T(lang, "col.action"),
+		DirTitle:          i18n.T(lang, "directory.title"),
+		DirLead:           i18n.T(lang, "directory.lead"),
+		DirStatus:         i18n.T(lang, "directory.status"),
+		DirSyncTitle:      i18n.T(lang, "directory.sync_title"),
+		DirSyncAt:         i18n.T(lang, "directory.sync_at"),
+		DirSyncEnabled:    i18n.T(lang, "directory.sync_enabled"),
+		DirSyncNow:        i18n.T(lang, "directory.sync_now"),
+		DirURL:            i18n.T(lang, "directory.url"),
+		DirBase:           i18n.T(lang, "directory.base"),
+		DirBind:           i18n.T(lang, "directory.bind"),
+		DirPassword:       i18n.T(lang, "directory.password"),
+		DirPasswordStored: i18n.T(lang, "directory.password_stored"),
+		DirDomain:         i18n.T(lang, "directory.domain"),
+		DirGroup:          i18n.T(lang, "directory.group"),
+		DirSyncMinutes:    i18n.T(lang, "directory.sync_minutes"),
+		DirSave:           i18n.T(lang, "directory.save"),
+		AccessTitle:       i18n.T(lang, "access.title"),
+		AccessLead:        i18n.T(lang, "access.lead"),
+		Listen:            i18n.T(lang, "access.listen"),
+		AdminListen:       i18n.T(lang, "access.admin_listen"),
+		DateFormat:        i18n.T(lang, "access.date_format"),
+		DateISO:           i18n.T(lang, "access.date_iso"),
+		DateDMY:           i18n.T(lang, "access.date_dmy"),
+		DateMDY:           i18n.T(lang, "access.date_mdy"),
+		Language:          i18n.T(lang, "access.language"),
+		LangEN:            i18n.T(lang, "lang.en"),
+		LangPT:            i18n.T(lang, "lang.pt"),
+		StationPassword:   i18n.T(lang, "access.station_password"),
+		AdminPassword:     i18n.T(lang, "access.admin_password"),
+		KeepPassword:      i18n.T(lang, "access.keep_password"),
+		SaveAccess:        i18n.T(lang, "access.save"),
 	}
 }
 

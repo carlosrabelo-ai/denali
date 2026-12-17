@@ -11,9 +11,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/carlosrabelo/denali/server/server/internal/config"
 	"github.com/carlosrabelo/denali/server/server/internal/desk"
+	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/printers"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
 )
@@ -318,5 +320,174 @@ func TestSavePrintersAndAccessRebind(t *testing.T) {
 	}
 	if cur := live.Get(); cur.Listen != "127.0.0.1:9080" || cur.AdminListen != "127.0.0.1:9081" {
 		t.Fatalf("saved listen addresses = %+v", cur)
+	}
+}
+
+type stubDirectory struct {
+	pingErr error
+}
+
+func (s *stubDirectory) Enabled(context.Context, string) (bool, error) { return true, nil }
+func (s *stubDirectory) Authenticate(context.Context, string, string) error {
+	return nil
+}
+func (s *stubDirectory) Ping(context.Context) error { return s.pingErr }
+func (s *stubDirectory) Sync(context.Context, string) ([]directory.Account, error) {
+	return nil, nil
+}
+
+func TestSyncAndPingBadges(t *testing.T) {
+	live := openTestLive(t, settings.Settings{
+		AdminPassword: "admin-secret",
+		LDAPPassword:  "service-account-secret",
+		SyncMinutes:   0,
+	})
+	dirStub := &stubDirectory{}
+	dynamicDir := &directory.Current{
+		Lookup: func() directory.Directory {
+			if strings.TrimSpace(live.Get().LDAPURL) == "" {
+				return nil
+			}
+			return dirStub
+		},
+	}
+	book := directory.NewBook()
+
+	srv := New(config.Config{}, live, printers.NewMemory(nil), nil, desk.New(""), dynamicDir)
+	srv.UseBook(book)
+	ts, client := newAdminTestClient(t, srv)
+
+	csrf := signInOwner(t, client, ts.URL, "admin-secret")
+
+	// Empty LDAP URL renders missing badge and never leaks stored password.
+	resp, err := client.Get(ts.URL + "/directory")
+	if err != nil {
+		t.Fatalf("GET /directory (missing) error = %v", err)
+	}
+	body := readBody(t, resp)
+	if !strings.Contains(body, "LDAP is not configured") {
+		t.Fatalf("expected missing badge, got:\n%s", body)
+	}
+	if !strings.Contains(body, "Not synced yet") {
+		t.Fatalf("expected unsynced badge, got:\n%s", body)
+	}
+	if !strings.Contains(body, "Service account password is already stored.") {
+		t.Fatalf("expected stored password hint, got:\n%s", body)
+	}
+	if strings.Contains(body, "service-account-secret") {
+		t.Fatalf("rendered /directory HTML leaked stored LDAPPassword")
+	}
+
+	// POST /directory saves fields and keeps existing LDAPPassword when left blank.
+	resp, err = client.PostForm(ts.URL+"/directory", url.Values{
+		"csrf":          {csrf},
+		"ldap_url":      {"ldap://dc.school.local:389"},
+		"ldap_base":     {"DC=school,DC=local"},
+		"ldap_bind":     {"CN=denali,DC=school,DC=local"},
+		"ldap_password": {""},
+		"ldap_domain":   {"school.local"},
+		"ldap_group":    {"PrintUsers"},
+		"sync_minutes":  {"20"},
+	})
+	if err != nil {
+		t.Fatalf("POST /directory error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/directory?ok=directory" {
+		t.Fatalf("POST /directory = (%d, %q), want 303 /directory?ok=directory", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	saved := live.Get()
+	if saved.LDAPPassword != "service-account-secret" {
+		t.Fatalf("blank ldap_password overwrote secret: %q", saved.LDAPPassword)
+	}
+	if saved.LDAPURL != "ldap://dc.school.local:389" || saved.SyncMinutes != 20 || saved.LDAPGroup != "PrintUsers" {
+		t.Fatalf("unexpected saved LDAP settings: %+v", saved)
+	}
+
+	// Reachable LDAP shows ok badge.
+	resp, err = client.Get(ts.URL + "/directory")
+	if err != nil {
+		t.Fatalf("GET /directory (ok) error = %v", err)
+	}
+	body = readBody(t, resp)
+	if !strings.Contains(body, "LDAP reachable") {
+		t.Fatalf("expected reachable badge, got:\n%s", body)
+	}
+	if strings.Contains(body, "service-account-secret") {
+		t.Fatalf("rendered /directory HTML leaked stored LDAPPassword after save")
+	}
+
+	// Ping error renders down badge.
+	dirStub.pingErr = errors.New("connection refused")
+	resp, err = client.Get(ts.URL + "/directory")
+	if err != nil {
+		t.Fatalf("GET /directory (down) error = %v", err)
+	}
+	body = readBody(t, resp)
+	if !strings.Contains(body, "LDAP did not answer") {
+		t.Fatalf("expected down badge, got:\n%s", body)
+	}
+
+	// Manual sync success updates Book and shows Synced badge.
+	var syncErr error
+	srv.UseSync(func(context.Context) error {
+		if syncErr != nil {
+			book.Fail(syncErr)
+			return syncErr
+		}
+		book.Replace([]directory.Account{
+			{User: "maria", Disabled: false},
+			{User: "joao.souza", Disabled: false},
+			{User: "direcao", Disabled: true},
+		}, time.Date(2026, 4, 1, 10, 30, 0, 0, time.UTC))
+		return nil
+	})
+	resp, err = client.PostForm(ts.URL+"/directory/sync", url.Values{"csrf": {csrf}})
+	if err != nil {
+		t.Fatalf("POST /directory/sync (ok) error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/directory?ok=sync" {
+		t.Fatalf("POST /directory/sync = (%d, %q), want 303 /directory?ok=sync", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	resp, err = client.Get(ts.URL + "/directory?ok=sync")
+	if err != nil {
+		t.Fatalf("GET /directory?ok=sync error = %v", err)
+	}
+	body = readBody(t, resp)
+	if !strings.Contains(body, "Synced") || !strings.Contains(body, "Directory synchronized.") {
+		t.Fatalf("expected Synced badge and notice, got:\n%s", body)
+	}
+
+	// Manual sync failure records error and shows Sync failed badge.
+	syncErr = errors.New("ldap bind failed")
+	resp, err = client.PostForm(ts.URL+"/directory/sync", url.Values{"csrf": {csrf}})
+	if err != nil {
+		t.Fatalf("POST /directory/sync (fail) error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/directory?ok=failed" {
+		t.Fatalf("POST /directory/sync (fail) = (%d, %q), want 303 /directory?ok=failed", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	resp, err = client.Get(ts.URL + "/directory?ok=failed")
+	if err != nil {
+		t.Fatalf("GET /directory?ok=failed error = %v", err)
+	}
+	body = readBody(t, resp)
+	if !strings.Contains(body, "Sync failed") || !strings.Contains(body, "ldap bind failed") {
+		t.Fatalf("expected Sync failed badge and failure text, got:\n%s", body)
+	}
+
+	// Demo mode renders Demo directory badge.
+	demoSrv := New(config.Config{Demo: true}, live, printers.NewMemory(nil), nil, desk.New(""), directory.Demo())
+	demoTS, demoClient := newAdminTestClient(t, demoSrv)
+	signInOwner(t, demoClient, demoTS.URL, "admin-secret")
+	resp, err = demoClient.Get(demoTS.URL + "/directory")
+	if err != nil {
+		t.Fatalf("GET /directory (demo) error = %v", err)
+	}
+	body = readBody(t, resp)
+	if !strings.Contains(body, "Demo directory") {
+		t.Fatalf("expected Demo directory badge, got:\n%s", body)
 	}
 }

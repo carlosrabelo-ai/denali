@@ -303,8 +303,12 @@ func Run(ctx context.Context, cfg config.Config) error {
 		return nil
 	})
 
-	adminPage := admin.New(cfg, live, catalog, nil, board, nil)
+	adminPage := admin.New(cfg, live, catalog, nil, board, dir)
 	adminPage.Watch(queue)
+	adminPage.UseBook(book)
+	adminPage.UseSync(func(reqCtx context.Context) error {
+		return syncOnce(reqCtx, dir, live, book, roots.Accounts(), cfg.Demo)
+	})
 
 	stationHost := newWebHost("release station", page)
 	adminHost := newWebHost("administration", adminPage)

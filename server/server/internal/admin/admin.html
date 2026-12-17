@@ -38,6 +38,7 @@
       <a class="brand" href="/">{{.Text.Brand}}</a>
       <nav class="nav">
         <a href="/">{{.Text.PagePrinters}}</a>
+        <a href="/directory">{{.Text.PageDirectory}}</a>
         <a href="/access">{{.Text.PageAccess}}</a>
         {{if .StationURL}}<a href="{{.StationURL}}">{{.Text.NavStation}}</a>{{end}}
         <form class="inline-form" method="post" action="/logout">
@@ -158,6 +159,78 @@
         {{else}}
           <p class="empty">{{.Text.RecentEmpty}}</p>
         {{end}}
+      </section>
+    {{else if eq .Page "directory"}}
+      <h1>{{.Text.DirTitle}}</h1>
+      <p class="lead">{{.Text.DirLead}}</p>
+
+      <section class="card">
+        <h2>{{.Text.DirSyncTitle}}</h2>
+        <div class="stats">
+          <div class="stat">
+            <div class="stat-label">{{.Text.DirStatus}}</div>
+            <div class="stat-value"><span class="tag{{if eq .DirBadgeState "down"}} warn{{end}}">{{.DirBadgeLabel}}</span></div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">{{.Text.DirSyncTitle}}</div>
+            <div class="stat-value"><span class="tag{{if eq .SyncBadgeState "failed"}} warn{{end}}">{{.SyncBadgeLabel}}</span></div>
+          </div>
+          {{if .SyncAt}}
+            <div class="stat">
+              <div class="stat-label">{{.Text.DirSyncAt}}</div>
+              <div class="stat-value">{{.SyncAt}}</div>
+            </div>
+          {{end}}
+          {{if .SyncSynced}}
+            <div class="stat">
+              <div class="stat-label">{{.Text.DirSyncEnabled}}</div>
+              <div class="stat-value">{{.SyncEnabled}}</div>
+            </div>
+          {{end}}
+        </div>
+        {{if .SyncFailure}}
+          <div class="notice error">{{.SyncFailure}}</div>
+        {{end}}
+        <form class="inline-form" method="post" action="/directory/sync">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <button type="submit">{{.Text.DirSyncNow}}</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <form method="post" action="/directory">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <div class="field">
+            <label for="ldap_url">{{.Text.DirURL}}</label>
+            <input id="ldap_url" name="ldap_url" type="text" value="{{.LDAPURL}}">
+          </div>
+          <div class="field">
+            <label for="ldap_base">{{.Text.DirBase}}</label>
+            <input id="ldap_base" name="ldap_base" type="text" value="{{.LDAPBase}}">
+          </div>
+          <div class="field">
+            <label for="ldap_bind">{{.Text.DirBind}}</label>
+            <input id="ldap_bind" name="ldap_bind" type="text" value="{{.LDAPBind}}">
+          </div>
+          <div class="field">
+            <label for="ldap_password">{{.Text.DirPassword}}</label>
+            <input id="ldap_password" name="ldap_password" type="password" autocomplete="new-password">
+            {{if .LDAPPasswordStored}}<p class="lead">{{.Text.DirPasswordStored}}</p>{{end}}
+          </div>
+          <div class="field">
+            <label for="ldap_domain">{{.Text.DirDomain}}</label>
+            <input id="ldap_domain" name="ldap_domain" type="text" value="{{.LDAPDomain}}">
+          </div>
+          <div class="field">
+            <label for="ldap_group">{{.Text.DirGroup}}</label>
+            <input id="ldap_group" name="ldap_group" type="text" value="{{.LDAPGroup}}">
+          </div>
+          <div class="field">
+            <label for="sync_minutes">{{.Text.DirSyncMinutes}}</label>
+            <input id="sync_minutes" name="sync_minutes" type="number" min="1" value="{{.SyncMinutes}}">
+          </div>
+          <button type="submit">{{.Text.DirSave}}</button>
+        </form>
       </section>
     {{else if eq .Page "access"}}
       <h1>{{.Text.AccessTitle}}</h1>

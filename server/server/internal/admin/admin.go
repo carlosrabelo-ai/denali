@@ -29,6 +29,21 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.show(w, r, "printers")
 	case "/printers":
 		s.savePrinters(w, r)
+	case "/directory":
+		switch r.Method {
+		case http.MethodGet, http.MethodHead:
+			if !s.authenticated(r) {
+				http.Redirect(w, r, "/login", http.StatusSeeOther)
+				return
+			}
+			s.show(w, r, "directory")
+		case http.MethodPost:
+			s.saveDirectory(w, r)
+		default:
+			writeTextError(w, http.StatusMethodNotAllowed, "method not allowed")
+		}
+	case "/directory/sync":
+		s.runDirectorySync(w, r)
 	case "/access":
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
@@ -59,7 +74,7 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request, page string) {
 	notice := ""
 	noticeErr := false
 	switch okVal := r.URL.Query().Get("ok"); okVal {
-	case "printers", "access":
+	case "printers", "access", "directory", "sync":
 		notice = i18n.T(lang, "notice."+okVal)
 	case "failed":
 		notice = i18n.T(lang, "notice.failed")
@@ -83,7 +98,8 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request, page string) {
 		Text:        buildLabels(lang),
 	}
 
-	if page == "printers" {
+	switch page {
+	case "printers":
 		if s.catalog != nil {
 			list, err := s.catalog.List(r.Context())
 			if err != nil {
@@ -122,6 +138,8 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request, page string) {
 				Action:   i18n.T(lang, "event."+ev.Action),
 			})
 		}
+	case "directory":
+		s.populateDirectory(r, &data, cur, lang)
 	}
 
 	s.render(w, data)
