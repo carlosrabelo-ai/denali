@@ -158,6 +158,9 @@
   "col.when": "Quando",
   "col.printer": "Impressora",
   "col.file": "Arquivo",
+  "col.origin": "Origem",
+  "origin.domain": "Domínio",
+  "origin.wifi": "Wi-Fi",
   "users.used": "Usado / Limite",
   "users.quota_title": "Cota de páginas",
   "users.quota_lead": "Configure limites de páginas para todos, grupos ou contas individuais (0 remove a regra).",
@@ -184,5 +187,10 @@
   "access.days": "Manter arquivos arquivados (dias)",
   "notice.quota": "Cota de páginas atingida. Este trabalho não pode ser liberado.",
   "notice.quota_left": "Cota de páginas excedida. Páginas restantes: %d.",
-  "notice.quota_saved": "Cota salva."
+  "notice.quota_saved": "Cota salva.",
+  "users.sessions_title": "Sessões em estações",
+  "users.sessions_lead": "Sessões ativas nas estações informadas pelo aplicativo cliente.",
+  "users.sessions_end": "Encerrar",
+  "users.sessions_empty": "Nenhuma sessão ativa no momento.",
+  "notice.session": "Sessão encerrada."
 }

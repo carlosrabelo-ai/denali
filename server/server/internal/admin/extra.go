@@ -19,6 +19,7 @@ import (
 	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/i18n"
 	"github.com/carlosrabelo/denali/server/server/internal/record"
+	"github.com/carlosrabelo/denali/server/server/internal/session"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
 	"github.com/carlosrabelo/denali/server/server/internal/stamp"
 )
@@ -247,6 +248,36 @@ func (s *Server) populateUsers(data *pageData, cur settings.Settings, lang strin
 		sortNames(admins)
 		data.Admins = admins
 	}
+
+	if s.sessionsStore != nil {
+		items := s.sessionsStore.List()
+		data.ActiveSessions = make([]sessionRow, 0, len(items))
+		for _, item := range items {
+			originLabel := string(item.Origin)
+			if item.Origin == session.OriginDomain || item.Origin == session.OriginWiFi {
+				originLabel = i18n.T(lang, "origin."+string(item.Origin))
+			}
+			data.ActiveSessions = append(data.ActiveSessions, sessionRow{
+				ID:      item.ID,
+				User:    item.User,
+				Machine: item.Machine,
+				Origin:  originLabel,
+			})
+		}
+	}
+}
+
+func (s *Server) endSession(w http.ResponseWriter, r *http.Request) {
+	if !s.requirePost(w, r) {
+		return
+	}
+	id := strings.TrimSpace(r.FormValue("id"))
+	if id == "" || s.sessionsStore == nil {
+		http.Redirect(w, r, "/users?ok=failed", http.StatusSeeOther)
+		return
+	}
+	s.sessionsStore.End(id)
+	http.Redirect(w, r, "/users?ok=session", http.StatusSeeOther)
 }
 
 func (s *Server) saveUsers(w http.ResponseWriter, r *http.Request) {

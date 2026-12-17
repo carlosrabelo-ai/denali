@@ -62,6 +62,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/administrators":
 		s.saveAdministrators(w, r)
+	case "/sessions/end":
+		s.endSession(w, r)
 	case "/quota":
 		s.saveQuota(w, r)
 	case "/record":
@@ -108,7 +110,7 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request, page string) {
 	notice := ""
 	noticeErr := false
 	switch okVal := r.URL.Query().Get("ok"); okVal {
-	case "printers", "access", "directory", "sync", "blocked", "unblocked":
+	case "printers", "access", "directory", "sync", "blocked", "unblocked", "session":
 		notice = i18n.T(lang, "notice."+okVal)
 	case "admin":
 		notice = i18n.T(lang, "notice.administrator")

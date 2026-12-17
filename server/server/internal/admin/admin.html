@@ -366,6 +366,41 @@
       </section>
 
       <section class="card">
+        <h2>{{.Text.UsersSessionsTitle}}</h2>
+        <p class="lead">{{.Text.UsersSessionsLead}}</p>
+        {{if .ActiveSessions}}
+          <table>
+            <thead>
+              <tr>
+                <th>{{.Text.ColUser}}</th>
+                <th>{{.Text.ColMachine}}</th>
+                <th>{{.Text.ColOrigin}}</th>
+                <th>{{.Text.ColActions}}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .ActiveSessions}}
+                <tr>
+                  <td data-label="{{$.Text.ColUser}}">{{.User}}</td>
+                  <td data-label="{{$.Text.ColMachine}}">{{.Machine}}</td>
+                  <td data-label="{{$.Text.ColOrigin}}">{{.Origin}}</td>
+                  <td data-label="{{$.Text.ColActions}}">
+                    <form class="inline-form" method="post" action="/sessions/end">
+                      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                      <input type="hidden" name="id" value="{{.ID}}">
+                      <button class="danger" type="submit">{{$.Text.UsersSessionsEnd}}</button>
+                    </form>
+                  </td>
+                </tr>
+              {{end}}
+            </tbody>
+          </table>
+        {{else}}
+          <p class="empty">{{.Text.UsersSessionsEmpty}}</p>
+        {{end}}
+      </section>
+
+      <section class="card">
         <h2>{{.Text.QuotaTitle}}</h2>
         <p class="lead">{{.Text.QuotaLead}}</p>
         <form method="post" action="/quota">

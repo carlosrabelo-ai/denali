@@ -208,3 +208,23 @@ func TestUsageRecordQuotaKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionKeys(t *testing.T) {
+	keys := []string{
+		"col.origin",
+		"origin.domain",
+		"origin.wifi",
+		"users.sessions_title",
+		"users.sessions_lead",
+		"users.sessions_end",
+		"users.sessions_empty",
+		"notice.session",
+	}
+	for _, lang := range []string{"en", "pt"} {
+		for _, key := range keys {
+			if got := T(lang, key); got == "" || got == key {
+				t.Fatalf("T(%q, %q) = %q, want translated label", lang, key, got)
+			}
+		}
+	}
+}

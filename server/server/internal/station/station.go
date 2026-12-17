@@ -16,6 +16,7 @@ import (
 	"github.com/carlosrabelo/denali/server/server/internal/account"
 	"github.com/carlosrabelo/denali/server/server/internal/admin"
 	"github.com/carlosrabelo/denali/server/server/internal/agent"
+	"github.com/carlosrabelo/denali/server/server/internal/api"
 	"github.com/carlosrabelo/denali/server/server/internal/config"
 	"github.com/carlosrabelo/denali/server/server/internal/demo"
 	"github.com/carlosrabelo/denali/server/server/internal/desk"
@@ -24,11 +25,14 @@ import (
 	"github.com/carlosrabelo/denali/server/server/internal/gate"
 	"github.com/carlosrabelo/denali/server/server/internal/job"
 	"github.com/carlosrabelo/denali/server/server/internal/notify"
+	"github.com/carlosrabelo/denali/server/server/internal/pass"
 	"github.com/carlosrabelo/denali/server/server/internal/paths"
 	"github.com/carlosrabelo/denali/server/server/internal/printers"
 	"github.com/carlosrabelo/denali/server/server/internal/record"
+	"github.com/carlosrabelo/denali/server/server/internal/session"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
 	"github.com/carlosrabelo/denali/server/server/internal/spool"
+	"github.com/carlosrabelo/denali/server/server/internal/stamp"
 	"github.com/carlosrabelo/denali/server/server/internal/web"
 )
 
@@ -245,11 +249,15 @@ func Run(ctx context.Context, cfg config.Config) error {
 		return true, ""
 	}
 
+	sessions := session.New()
+	passes := pass.New()
+
 	decision := &gate.Gate{
-		Dir:    dir,
-		Book:   book,
-		Denied: blocks.Has,
-		Quota:  quotaPermit,
+		Dir:      dir,
+		Book:     book,
+		Sessions: sessions,
+		Denied:   blocks.Has,
+		Quota:    quotaPermit,
 	}
 
 	var name string
@@ -321,6 +329,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 
 	page := web.New(queue, board)
+	page.UsePasses(passes)
 	page.UsePassword(func() string { return live.Get().StationPassword })
 	page.UseDirectory(lookupDir)
 	page.UseStaff(func(user string) bool { return account.Listed(live.Get().Administrators, user) })
@@ -368,7 +377,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		return nil
 	})
 
-	adminPage := admin.New(cfg, live, catalog, nil, board, dir)
+	adminPage := admin.New(cfg, live, catalog, sessions, board, dir)
 	adminPage.Watch(queue)
 	adminPage.UseBook(book)
 	adminPage.UseBlocks(blocks)
@@ -378,7 +387,62 @@ func Run(ctx context.Context, cfg config.Config) error {
 		return syncOnce(reqCtx, dir, live, book, roots.Accounts(), cfg.Demo)
 	})
 
-	stationHost := newWebHost("release station", page)
+	var stationHost *webHost
+	apiServer := &api.Server{
+		Dir:      dir,
+		Sessions: sessions,
+		Usage: func(user string) api.Report {
+			rule, ok := quotas.RuleFor(user, book.Groups(user)...)
+			period := "month"
+			var limit uint32
+			if ok {
+				period = rule.Period
+				limit = rule.Pages
+			}
+			start := record.Start(time.Now().UTC(), period)
+			items := prints.List(user, start, time.Time{})
+			df := stamp.Key(live.Get().DateFormat)
+			lines := make([]api.Line, 0, len(items))
+			for _, item := range items {
+				lines = append(lines, api.Line{
+					When:     stamp.Format(df, item.At),
+					Document: item.Document,
+					Pages:    item.Pages,
+					Printer:  item.Printer,
+				})
+			}
+			return api.Report{
+				Ok:     true,
+				User:   account.Name(user),
+				Pages:  prints.Used(user, start),
+				Limit:  limit,
+				Period: period,
+				Prints: lines,
+			}
+		},
+		Held: func() []api.HeldJob {
+			entries, _ := board.Snapshot()
+			out := make([]api.HeldJob, 0, len(entries))
+			for _, entry := range entries {
+				if entry.Job.Spooling() {
+					continue
+				}
+				out = append(out, api.HeldJob{
+					ID:       entry.Job.ID,
+					User:     entry.Job.User,
+					Machine:  entry.Job.Machine,
+					Document: entry.Job.Document,
+					Pages:    entry.Job.TotalPages,
+					Reason:   entry.Note,
+				})
+			}
+			return out
+		},
+		Passes: passes,
+		Page:   func() string { return settings.PageURL(stationHost.Addr()) },
+	}
+
+	stationHost = newWebHost("release station", stationRoutes(page, apiServer))
 	adminHost := newWebHost("administration", adminPage)
 	defer func() { _ = stationHost.Close() }()
 	defer func() { _ = adminHost.Close() }()
@@ -424,6 +488,20 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}()
 
 	return ag.Run(ctx)
+}
+
+func stationRoutes(page, clientAPI http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if clientAPI != nil && strings.HasPrefix(r.URL.Path, "/api/") {
+			clientAPI.ServeHTTP(w, r)
+			return
+		}
+		if page != nil {
+			page.ServeHTTP(w, r)
+			return
+		}
+		http.NotFound(w, r)
+	})
 }
 
 func demoAccounts(sample demo.File) ([]directory.Account, map[string]string) {

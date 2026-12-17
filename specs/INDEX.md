@@ -42,7 +42,7 @@ Gates:
 | 007 | `done` | 002, 003, 004, 005 | [Directory sync and automatic release](007-directory-sync-and-auto-release.md) |
 | 008 | `done` | 002, 005, 007 | [Directory and users administration](008-directory-and-users-admin.md) |
 | 009 | `done` | 002, 004, 007, 008 | [Print log, archive, and quotas](009-print-log-archive-and-quotas.md) |
-| 010 | `implementing` | 002, 007, 008, 009 | [Workstation sessions and client API](010-workstation-sessions-and-client-api.md) |
+| 010 | `done`         | 002, 007, 008, 009 | [Workstation sessions and client API](010-workstation-sessions-and-client-api.md) |
 | 011 | `draft` | 002, 010 | [Client registration and session loop](011-client-registration-and-session.md) |
 | 012 | `draft` | 002, 011 | [Client desktop UI and tray](012-client-desktop-ui-and-tray.md) |
 | 013 | `draft` | 001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012 | [Documentation](013-documentation.md) |

@@ -158,6 +158,9 @@
   "col.when": "When",
   "col.printer": "Printer",
   "col.file": "File",
+  "col.origin": "Origin",
+  "origin.domain": "Domain",
+  "origin.wifi": "Wi-Fi",
   "users.used": "Used / Limit",
   "users.quota_title": "Page quota",
   "users.quota_lead": "Configure page limits for everyone, groups, or individual accounts (0 clears a rule).",
@@ -184,5 +187,10 @@
   "access.days": "Keep archived files (days)",
   "notice.quota": "Page quota reached. This job cannot be released.",
   "notice.quota_left": "Page quota exceeded. Remaining pages: %d.",
-  "notice.quota_saved": "Quota saved."
+  "notice.quota_saved": "Quota saved.",
+  "users.sessions_title": "Workstation sessions",
+  "users.sessions_lead": "Active workstation sign-ins reported by the client.",
+  "users.sessions_end": "End",
+  "users.sessions_empty": "No active workstation sessions.",
+  "notice.session": "Session ended."
 }

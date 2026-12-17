@@ -18,6 +18,7 @@ import (
 	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/printers"
 	"github.com/carlosrabelo/denali/server/server/internal/record"
+	"github.com/carlosrabelo/denali/server/server/internal/session"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
 )
 
@@ -861,5 +862,104 @@ func TestQuotaSaveAndRecordCSVDownload(t *testing.T) {
 	saved := live.Get()
 	if !saved.RecordPrints || !saved.KeepFiles || saved.KeepDays != 14 {
 		t.Fatalf("saved access flags = (%v, %v, %d), want (true, true, 14)", saved.RecordPrints, saved.KeepFiles, saved.KeepDays)
+	}
+}
+
+func TestSavePrintersAndEndSession(t *testing.T) {
+	live := openTestLive(t, settings.Settings{
+		AdminPassword: "admin-secret",
+	})
+	sess := session.New()
+	now := time.Now().UTC()
+	first, err := sess.Put("maria", `\\LAB-01`, session.OriginDomain, now.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("Put(maria) error = %v", err)
+	}
+	if _, err := sess.Put("joao", "WIFI-02", session.OriginWiFi, now.Add(time.Hour)); err != nil {
+		t.Fatalf("Put(joao) error = %v", err)
+	}
+
+	cat := printers.NewMemory([]printers.Printer{
+		{Name: "VirtualQ"},
+		{Name: "LaserJet"},
+	})
+	switcher := &spySwitcher{}
+	srv := New(config.Config{}, live, cat, sess, desk.New(""), nil)
+	srv.Watch(switcher)
+
+	ts, client := newAdminTestClient(t, srv)
+	csrf := signInOwner(t, client, ts.URL, "admin-secret")
+
+	// Save printers selection.
+	resp, err := client.PostForm(ts.URL+"/printers", url.Values{
+		"csrf":    {csrf},
+		"virtual": {"VirtualQ"},
+		"real":    {"LaserJet"},
+	})
+	if err != nil {
+		t.Fatalf("POST /printers error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?ok=printers" {
+		t.Fatalf("POST /printers = (%d, %q), want 303 /?ok=printers", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	// Render active sessions on GET /users.
+	resp, err = client.Get(ts.URL + "/users")
+	if err != nil {
+		t.Fatalf("GET /users error = %v", err)
+	}
+	body := readBody(t, resp)
+	for _, want := range []string{"maria", "lab-01", "Domain", "joao", "wifi-02", "Wi-Fi", first.ID} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("GET /users missing %q:\n%s", want, body)
+		}
+	}
+
+	// Reject /sessions/end without CSRF token.
+	resp, err = client.PostForm(ts.URL+"/sessions/end", url.Values{
+		"id": {first.ID},
+	})
+	if err != nil {
+		t.Fatalf("POST /sessions/end (no csrf) error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("POST /sessions/end (no csrf) status = %d, want 400", resp.StatusCode)
+	}
+
+	// End maria's session via /sessions/end.
+	resp, err = client.PostForm(ts.URL+"/sessions/end", url.Values{
+		"csrf": {csrf},
+		"id":   {first.ID},
+	})
+	if err != nil {
+		t.Fatalf("POST /sessions/end error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/users?ok=session" {
+		t.Fatalf("POST /sessions/end = (%d, %q), want 303 /users?ok=session", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	if sess.Allows("maria", "lab-01") {
+		t.Fatalf("expected maria session on lab-01 to be ended")
+	}
+	if !sess.Allows("joao", "wifi-02") {
+		t.Fatalf("expected joao session on wifi-02 to stay active")
+	}
+
+	resp, err = client.Get(ts.URL + "/users?ok=session")
+	if err != nil {
+		t.Fatalf("GET /users?ok=session error = %v", err)
+	}
+	after := readBody(t, resp)
+	if !strings.Contains(after, "Session ended.") {
+		t.Fatalf("GET /users?ok=session missing notice:\n%s", after)
+	}
+	if strings.Contains(after, first.ID) {
+		t.Fatalf("GET /users?ok=session still rendered ended session id %q:\n%s", first.ID, after)
+	}
+	if !strings.Contains(after, "wifi-02") {
+		t.Fatalf("GET /users?ok=session missing remaining session:\n%s", after)
 	}
 }
