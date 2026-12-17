@@ -1,6 +1,6 @@
 # 011 — Client registration and session loop
 
-- Status: `draft`
+- Status: `implementing`
 - Depends on: `002, 010`
 
 ## Goal
@@ -100,7 +100,7 @@ type Hold struct {
 
 Check a box only in the change that implements that task. One change implements one task and stops. Set this spec to `done` in [INDEX.md](INDEX.md) only when every box is checked. Prefer one git commit per task. Keep each task atomic — do not join independent deliverables with "and".
 
-- [ ] 011.1 OS identity and domain join detection (`identity`) — implement `client/client/internal/identity/{identity,identity_other,identity_windows}.go`, verified by `GOOS=windows GOARCH=amd64 go vet ./...` and `go vet ./client/...`.
+- [x] 011.1 OS identity and domain join detection (`identity`) — implement `client/client/internal/identity/{identity,identity_other,identity_windows}.go`, verified by `GOOS=windows GOARCH=amd64 go vet ./...` and `go vet ./client/...`.
 - [ ] 011.2 HTTP registration client (`register`) — implement `client/client/internal/register/register.go` and `register_test.go`, verified by `go test -v ./client/internal/register`.
 - [ ] 011.3 Session renewal and held-job loop (`run`) — extend `config.Config` with `Ready`/`Notice` callbacks and implement `client/client/internal/run/run.go`, verified by `go vet ./client/...`.
 - [ ] 011.4 Session loop unit tests — add `client/client/internal/run/run_test.go` covering 401 re-authentication and one-time held-job notices, verified by `make -C client test && make -C client quality`.
