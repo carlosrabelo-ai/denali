@@ -1,6 +1,6 @@
 # 011 — Client registration and session loop
 
-- Status: `implementing`
+- Status: `done`
 - Depends on: `002, 010`
 
 ## Goal
@@ -103,4 +103,4 @@ Check a box only in the change that implements that task. One change implements 
 - [x] 011.1 OS identity and domain join detection (`identity`) — implement `client/client/internal/identity/{identity,identity_other,identity_windows}.go`, verified by `GOOS=windows GOARCH=amd64 go vet ./...` and `go vet ./client/...`.
 - [x] 011.2 HTTP registration client (`register`) — implement `client/client/internal/register/register.go` and `register_test.go`, verified by `go test -v ./client/internal/register`.
 - [x] 011.3 Session renewal and held-job loop (`run`) — extend `config.Config` with `Ready`/`Notice` callbacks and implement `client/client/internal/run/run.go`, verified by `go vet ./client/...`.
-- [ ] 011.4 Session loop unit tests — add `client/client/internal/run/run_test.go` covering 401 re-authentication and one-time held-job notices, verified by `make -C client test && make -C client quality`.
+- [x] 011.4 Session loop unit tests — add `client/client/internal/run/run_test.go` covering 401 re-authentication and one-time held-job notices, verified by `make -C client test && make -C client quality`.
