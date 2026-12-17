@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Denali</title>
+  <style>{{.Style}}</style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card">
+      <h1>Denali</h1>
+      {{if .Error}}
+        <div class="notice error">{{.Error}}</div>
+      {{end}}
+      {{if .SignedIn}}
+        <p class="lead">{{.Status.Text}}</p>
+        <div class="notice ok">{{.Status.Online}}</div>
+        <p><strong>{{.Status.User}}</strong></p>
+        <div class="meta">
+          <div class="stat">
+            <div class="stat-label">{{.Status.PagesLabel}}</div>
+            <div class="stat-value">{{.Status.Pages}}</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">{{.Status.LimitLabel}}</div>
+            <div class="stat-value">{{.Status.Limit}}</div>
+          </div>
+        </div>
+        <h2>{{.Status.PrintsLabel}}</h2>
+        {{if .Status.Prints}}
+          <table>
+            <tbody>
+              {{range .Status.Prints}}
+                <tr>
+                  <td>{{.When}}</td>
+                  <td>{{.Document}}</td>
+                  <td>{{.Printer}}</td>
+                  <td>{{.Pages}}</td>
+                </tr>
+              {{end}}
+            </tbody>
+          </table>
+        {{else}}
+          <p class="empty">{{.Status.Empty}}</p>
+        {{end}}
+        <div class="actions">
+          <form method="post" action="/leave">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button class="secondary" type="submit">{{.LeaveLabel}}</button>
+          </form>
+          <form method="post" action="/quit">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button class="danger" type="submit">{{.QuitLabel}}</button>
+          </form>
+        </div>
+      {{else}}
+        <p class="lead">{{.Lead}}</p>
+        <form method="post" action="/connect">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <div class="field">
+            <label for="server">{{.ServerLabel}}</label>
+            <input id="server" name="server" type="text" value="{{.Server}}" required>
+          </div>
+          <div class="field">
+            <label for="user">{{.UserLabel}}</label>
+            <input id="user" name="user" type="text" value="{{.User}}" required>
+          </div>
+          {{if .NeedPassword}}
+            <div class="field">
+              <label for="password">{{.PasswordLabel}}</label>
+              <input id="password" name="password" type="password" autocomplete="current-password" required>
+              <p class="note">{{.PasswordNote}}</p>
+            </div>
+          {{end}}
+          <div class="actions">
+            <button type="submit">{{.ConnectLabel}}</button>
+          </div>
+        </form>
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>
