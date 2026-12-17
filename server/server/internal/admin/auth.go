@@ -17,11 +17,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/carlosrabelo/denali/server/server/internal/account"
 	"github.com/carlosrabelo/denali/server/server/internal/config"
 	"github.com/carlosrabelo/denali/server/server/internal/desk"
 	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/i18n"
 	"github.com/carlosrabelo/denali/server/server/internal/printers"
+	"github.com/carlosrabelo/denali/server/server/internal/record"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
 	"github.com/carlosrabelo/denali/server/server/internal/ui"
 )
@@ -31,6 +33,7 @@ const (
 	sessionCookie = "denali_admin"
 	csrfCookie    = "denali_admin_csrf"
 	sessionLength = 12 * time.Hour
+	authTimeout   = 5 * time.Second
 	maxBodyBytes  = 1 << 16
 )
 
@@ -70,6 +73,7 @@ type Server struct {
 	binder     Binder
 	stationURL func() string
 	book       *directory.Book
+	blocks     *record.Blocks
 	syncFn     func(context.Context) error
 }
 
@@ -80,6 +84,7 @@ type pageLabels struct {
 	NavLogout         string
 	PagePrinters      string
 	PageDirectory     string
+	PageUsers         string
 	PageAccess        string
 	LoginLead         string
 	LoginClosed       string
@@ -103,9 +108,12 @@ type pageLabels struct {
 	RecentEmpty       string
 	ColID             string
 	ColUser           string
+	ColDisplay        string
 	ColMachine        string
 	ColDocument       string
 	ColPages          string
+	ColState          string
+	ColActions        string
 	ColAction         string
 	DirTitle          string
 	DirLead           string
@@ -123,6 +131,23 @@ type pageLabels struct {
 	DirGroup          string
 	DirSyncMinutes    string
 	DirSave           string
+	UsersTitle        string
+	UsersLead         string
+	UsersSynced       string
+	UsersEmptySynced  string
+	UsersBlock        string
+	UsersUnblock      string
+	UsersBlockTitle   string
+	UsersBlockUser    string
+	UsersBlockSubmit  string
+	UsersBlockedTitle string
+	UsersEmptyBlocked string
+	UsersAdminsTitle  string
+	UsersAdminsLead   string
+	UsersAdminsUser   string
+	UsersAdminsAdd    string
+	UsersAdminsRemove string
+	UsersEmptyAdmins  string
 	AccessTitle       string
 	AccessLead        string
 	Listen            string
@@ -159,6 +184,14 @@ type eventRow struct {
 	Action   string
 }
 
+type syncedRow struct {
+	User       string
+	Display    string
+	StateLabel string
+	Disabled   bool
+	Blocked    bool
+}
+
 type pageData struct {
 	Page               string
 	Style              template.CSS
@@ -174,6 +207,9 @@ type pageData struct {
 	Queues             []queueRow
 	Held               []heldRow
 	Events             []eventRow
+	Synced             []syncedRow
+	Blocked            []string
+	Admins             []string
 	DirBadgeState      string
 	DirBadgeLabel      string
 	SyncBadgeState     string
@@ -298,15 +334,21 @@ func (s *Server) authenticated(r *http.Request) bool {
 
 	now := time.Now()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	for k, item := range s.sessions {
 		if !now.Before(item.until) {
 			delete(s.sessions, k)
 		}
 	}
 	item, ok := s.sessions[c.Value]
-	return ok && now.Before(item.until)
+	s.mu.Unlock()
+
+	if !ok || !now.Before(item.until) {
+		return false
+	}
+	if strings.EqualFold(item.user, ownerUser) {
+		return true
+	}
+	return s.live != nil && account.Listed(s.live.Get().Administrators, item.user)
 }
 
 func (s *Server) newSession(w http.ResponseWriter, user string) {
@@ -341,13 +383,31 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		user := strings.TrimSpace(r.FormValue("user"))
 		pass := r.FormValue("password")
-		secret := s.adminSecret()
-		if user == "" || pass == "" || secret == "" || !strings.EqualFold(user, ownerUser) || !sameSecret(pass, secret) {
+		if user == "" || pass == "" {
 			http.Redirect(w, r, "/login?err=1", http.StatusSeeOther)
 			return
 		}
-		s.newSession(w, ownerUser)
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		if strings.EqualFold(user, ownerUser) {
+			secret := s.adminSecret()
+			if secret == "" || !sameSecret(pass, secret) {
+				http.Redirect(w, r, "/login?err=1", http.StatusSeeOther)
+				return
+			}
+			s.newSession(w, ownerUser)
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+		if s.dir != nil && s.live != nil && account.Listed(s.live.Get().Administrators, user) {
+			authCtx, cancel := context.WithTimeout(r.Context(), authTimeout)
+			err := s.dir.Authenticate(authCtx, user, pass)
+			cancel()
+			if err == nil {
+				s.newSession(w, account.Name(user))
+				http.Redirect(w, r, "/", http.StatusSeeOther)
+				return
+			}
+		}
+		http.Redirect(w, r, "/login?err=1", http.StatusSeeOther)
 	default:
 		writeTextError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
@@ -431,8 +491,9 @@ func buildLabels(lang string) pageLabels {
 		NavLogout:         i18n.T(lang, "nav.logout"),
 		PagePrinters:      i18n.T(lang, "page.printers"),
 		PageDirectory:     i18n.T(lang, "page.directory"),
+		PageUsers:         i18n.T(lang, "page.users"),
 		PageAccess:        i18n.T(lang, "page.access"),
-		LoginLead:         i18n.T(lang, "access.admin_login_lead"),
+		LoginLead:         i18n.T(lang, "login.admin_lead"),
 		LoginClosed:       i18n.T(lang, "login.closed"),
 		BadLogin:          i18n.T(lang, "access.bad_login"),
 		User:              i18n.T(lang, "access.user"),
@@ -454,9 +515,12 @@ func buildLabels(lang string) pageLabels {
 		RecentEmpty:       i18n.T(lang, "history.empty"),
 		ColID:             i18n.T(lang, "col.id"),
 		ColUser:           i18n.T(lang, "col.user"),
+		ColDisplay:        i18n.T(lang, "col.display"),
 		ColMachine:        i18n.T(lang, "col.machine"),
 		ColDocument:       i18n.T(lang, "col.document"),
 		ColPages:          i18n.T(lang, "col.pages"),
+		ColState:          i18n.T(lang, "col.state"),
+		ColActions:        i18n.T(lang, "col.actions"),
 		ColAction:         i18n.T(lang, "col.action"),
 		DirTitle:          i18n.T(lang, "directory.title"),
 		DirLead:           i18n.T(lang, "directory.lead"),
@@ -474,6 +538,23 @@ func buildLabels(lang string) pageLabels {
 		DirGroup:          i18n.T(lang, "directory.group"),
 		DirSyncMinutes:    i18n.T(lang, "directory.sync_minutes"),
 		DirSave:           i18n.T(lang, "directory.save"),
+		UsersTitle:        i18n.T(lang, "users.title"),
+		UsersLead:         i18n.T(lang, "users.lead"),
+		UsersSynced:       i18n.T(lang, "users.synced"),
+		UsersEmptySynced:  i18n.T(lang, "users.empty_synced"),
+		UsersBlock:        i18n.T(lang, "users.block"),
+		UsersUnblock:      i18n.T(lang, "users.unblock"),
+		UsersBlockTitle:   i18n.T(lang, "users.block_title"),
+		UsersBlockUser:    i18n.T(lang, "users.block_user"),
+		UsersBlockSubmit:  i18n.T(lang, "users.block_submit"),
+		UsersBlockedTitle: i18n.T(lang, "users.blocked_title"),
+		UsersEmptyBlocked: i18n.T(lang, "users.empty_blocked"),
+		UsersAdminsTitle:  i18n.T(lang, "users.admins_title"),
+		UsersAdminsLead:   i18n.T(lang, "users.admins_lead"),
+		UsersAdminsUser:   i18n.T(lang, "users.admins_user"),
+		UsersAdminsAdd:    i18n.T(lang, "users.admins_add"),
+		UsersAdminsRemove: i18n.T(lang, "users.admins_remove"),
+		UsersEmptyAdmins:  i18n.T(lang, "users.empty_admins"),
 		AccessTitle:       i18n.T(lang, "access.title"),
 		AccessLead:        i18n.T(lang, "access.lead"),
 		Listen:            i18n.T(lang, "access.listen"),

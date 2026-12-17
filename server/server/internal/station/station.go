@@ -306,6 +306,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	adminPage := admin.New(cfg, live, catalog, nil, board, dir)
 	adminPage.Watch(queue)
 	adminPage.UseBook(book)
+	adminPage.UseBlocks(blocks)
 	adminPage.UseSync(func(reqCtx context.Context) error {
 		return syncOnce(reqCtx, dir, live, book, roots.Accounts(), cfg.Demo)
 	})

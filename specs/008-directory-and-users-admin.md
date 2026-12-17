@@ -70,5 +70,5 @@ Check a box only in the change that implements that task. One change implements 
 
 - [x] 008.1 Localization keys for Directory and Users (`i18n`) — add directory, users, state, and directory-login keys to `en.json` and `pt.json`, verified by `go test -v ./server/internal/i18n`.
 - [x] 008.2 Admin Directory tab and manual sync (`admin`) — implement `/directory`, `/directory/sync`, Ping badge, and sync status UI in `admin.go`, `extra.go`, and `admin.html`, verified by `go test -v ./server/internal/admin`.
-- [ ] 008.3 Admin Users, Blocks, and Directory Administrators (`admin`) — implement `/users`, `/administrators`, and directory-admin auth in `admin/{admin,auth}.go` and `admin.html`, verified by `TestBlockUser` and `TestDirectoryAdministrator`.
+- [x] 008.3 Admin Users, Blocks, and Directory Administrators (`admin`) — implement `/users`, `/administrators`, and directory-admin auth in `admin/{admin,auth}.go` and `admin.html`, verified by `TestBlockUser` and `TestDirectoryAdministrator`.
 - [ ] 008.4 Release station directory login and per-user filtering (`web`) — wire `UseDirectory` / `UseStaff` and `ownJobs`/`ownEvents`/`owns` in `web/` and `station.go`, verified by `TestLDAPReplacesStationPassword`, `TestDirectoryUserSeesOnlyTheirJobs`, and `make test && make quality`.

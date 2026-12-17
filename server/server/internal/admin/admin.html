@@ -39,6 +39,7 @@
       <nav class="nav">
         <a href="/">{{.Text.PagePrinters}}</a>
         <a href="/directory">{{.Text.PageDirectory}}</a>
+        <a href="/users">{{.Text.PageUsers}}</a>
         <a href="/access">{{.Text.PageAccess}}</a>
         {{if .StationURL}}<a href="{{.StationURL}}">{{.Text.NavStation}}</a>{{end}}
         <form class="inline-form" method="post" action="/logout">
@@ -230,6 +231,134 @@
             <input id="sync_minutes" name="sync_minutes" type="number" min="1" value="{{.SyncMinutes}}">
           </div>
           <button type="submit">{{.Text.DirSave}}</button>
+        </form>
+      </section>
+    {{else if eq .Page "users"}}
+      <h1>{{.Text.UsersTitle}}</h1>
+      <p class="lead">{{.Text.UsersLead}}</p>
+
+      <section class="card">
+        <h2>{{.Text.UsersSynced}}</h2>
+        {{if .Synced}}
+          <table>
+            <thead>
+              <tr>
+                <th>{{.Text.ColUser}}</th>
+                <th>{{.Text.ColDisplay}}</th>
+                <th>{{.Text.ColState}}</th>
+                <th>{{.Text.ColActions}}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .Synced}}
+                <tr>
+                  <td data-label="{{$.Text.ColUser}}">{{.User}}</td>
+                  <td data-label="{{$.Text.ColDisplay}}">{{.Display}}</td>
+                  <td data-label="{{$.Text.ColState}}"><span class="tag{{if .Disabled}} warn{{end}}">{{.StateLabel}}</span></td>
+                  <td data-label="{{$.Text.ColActions}}">
+                    <form class="inline-form" method="post" action="/users">
+                      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                      <input type="hidden" name="user" value="{{.User}}">
+                      {{if .Blocked}}
+                        <input type="hidden" name="action" value="unblock">
+                        <button class="secondary" type="submit">{{$.Text.UsersUnblock}}</button>
+                      {{else}}
+                        <input type="hidden" name="action" value="block">
+                        <button class="danger" type="submit">{{$.Text.UsersBlock}}</button>
+                      {{end}}
+                    </form>
+                  </td>
+                </tr>
+              {{end}}
+            </tbody>
+          </table>
+        {{else}}
+          <p class="empty">{{.Text.UsersEmptySynced}}</p>
+        {{end}}
+      </section>
+
+      <section class="card">
+        <h2>{{.Text.UsersBlockTitle}}</h2>
+        <form method="post" action="/users">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="action" value="block">
+          <div class="field">
+            <label for="block_user">{{.Text.UsersBlockUser}}</label>
+            <input id="block_user" name="user" type="text" required>
+          </div>
+          <button type="submit">{{.Text.UsersBlockSubmit}}</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>{{.Text.UsersBlockedTitle}}</h2>
+        {{if .Blocked}}
+          <table>
+            <thead>
+              <tr>
+                <th>{{.Text.ColUser}}</th>
+                <th>{{.Text.ColActions}}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .Blocked}}
+                <tr>
+                  <td data-label="{{$.Text.ColUser}}">{{.}}</td>
+                  <td data-label="{{$.Text.ColActions}}">
+                    <form class="inline-form" method="post" action="/users">
+                      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                      <input type="hidden" name="user" value="{{.}}">
+                      <input type="hidden" name="action" value="unblock">
+                      <button class="secondary" type="submit">{{$.Text.UsersUnblock}}</button>
+                    </form>
+                  </td>
+                </tr>
+              {{end}}
+            </tbody>
+          </table>
+        {{else}}
+          <p class="empty">{{.Text.UsersEmptyBlocked}}</p>
+        {{end}}
+      </section>
+
+      <section class="card">
+        <h2>{{.Text.UsersAdminsTitle}}</h2>
+        <p class="lead">{{.Text.UsersAdminsLead}}</p>
+        {{if .Admins}}
+          <table>
+            <thead>
+              <tr>
+                <th>{{.Text.ColUser}}</th>
+                <th>{{.Text.ColActions}}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .Admins}}
+                <tr>
+                  <td data-label="{{$.Text.ColUser}}">{{.}}</td>
+                  <td data-label="{{$.Text.ColActions}}">
+                    <form class="inline-form" method="post" action="/administrators">
+                      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                      <input type="hidden" name="user" value="{{.}}">
+                      <input type="hidden" name="action" value="remove">
+                      <button class="danger" type="submit">{{$.Text.UsersAdminsRemove}}</button>
+                    </form>
+                  </td>
+                </tr>
+              {{end}}
+            </tbody>
+          </table>
+        {{else}}
+          <p class="empty">{{.Text.UsersEmptyAdmins}}</p>
+        {{end}}
+        <form method="post" action="/administrators">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="action" value="add">
+          <div class="field">
+            <label for="admin_user">{{.Text.UsersAdminsUser}}</label>
+            <input id="admin_user" name="user" type="text" required>
+          </div>
+          <button type="submit">{{.Text.UsersAdminsAdd}}</button>
         </form>
       </section>
     {{else if eq .Page "access"}}

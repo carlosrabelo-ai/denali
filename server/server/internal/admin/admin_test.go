@@ -17,6 +17,7 @@ import (
 	"github.com/carlosrabelo/denali/server/server/internal/desk"
 	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/printers"
+	"github.com/carlosrabelo/denali/server/server/internal/record"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
 )
 
@@ -489,5 +490,205 @@ func TestSyncAndPingBadges(t *testing.T) {
 	body = readBody(t, resp)
 	if !strings.Contains(body, "Demo directory") {
 		t.Fatalf("expected Demo directory badge, got:\n%s", body)
+	}
+}
+
+func TestBlockUser(t *testing.T) {
+	live := openTestLive(t, settings.Settings{
+		AdminPassword: "admin-secret",
+	})
+	blocksPath := filepath.Join(t.TempDir(), "denali-blocks.json")
+	blocks, err := record.OpenBlocks(blocksPath)
+	if err != nil {
+		t.Fatalf("record.OpenBlocks() error = %v", err)
+	}
+	book := directory.NewBook()
+	book.Replace([]directory.Account{
+		{User: "maria", Display: "Maria", Disabled: false},
+		{User: "direcao", Display: "Direcao", Disabled: true},
+	}, time.Date(2026, 4, 1, 10, 30, 0, 0, time.UTC))
+
+	srv := New(config.Config{}, live, printers.NewMemory(nil), nil, desk.New(""), nil)
+	srv.UseBook(book)
+	srv.UseBlocks(blocks)
+	ts, client := newAdminTestClient(t, srv)
+
+	csrf := signInOwner(t, client, ts.URL, "admin-secret")
+
+	resp, err := client.Get(ts.URL + "/users")
+	if err != nil {
+		t.Fatalf("GET /users error = %v", err)
+	}
+	body := readBody(t, resp)
+	for _, want := range []string{"maria", "Maria", "Enabled", "direcao", "Disabled"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("GET /users missing %q:\n%s", want, body)
+		}
+	}
+
+	resp, err = client.PostForm(ts.URL+"/users", url.Values{
+		"csrf":   {csrf},
+		"action": {"block"},
+		"user":   {"maria"},
+	})
+	if err != nil {
+		t.Fatalf("POST /users block error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/users?ok=blocked" {
+		t.Fatalf("POST /users block = (%d, %q), want 303 /users?ok=blocked", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	reopened, err := record.OpenBlocks(blocksPath)
+	if err != nil {
+		t.Fatalf("OpenBlocks after block error = %v", err)
+	}
+	if !reopened.Has("maria") {
+		t.Fatalf("expected maria in %s, got %v", blocksPath, reopened.List())
+	}
+
+	resp, err = client.Get(ts.URL + "/users?ok=blocked")
+	if err != nil {
+		t.Fatalf("GET /users?ok=blocked error = %v", err)
+	}
+	body = readBody(t, resp)
+	if !strings.Contains(body, "Remove block") {
+		t.Fatalf("expected Remove block button in /users:\n%s", body)
+	}
+
+	resp, err = client.PostForm(ts.URL+"/users", url.Values{
+		"csrf":   {csrf},
+		"action": {"unblock"},
+		"user":   {"MARIA"},
+	})
+	if err != nil {
+		t.Fatalf("POST /users unblock error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/users?ok=unblocked" {
+		t.Fatalf("POST /users unblock = (%d, %q), want 303 /users?ok=unblocked", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	reopened, err = record.OpenBlocks(blocksPath)
+	if err != nil {
+		t.Fatalf("OpenBlocks after unblock error = %v", err)
+	}
+	if reopened.Has("maria") {
+		t.Fatalf("expected maria removed from %s, got %v", blocksPath, reopened.List())
+	}
+}
+
+func TestDirectoryAdministrator(t *testing.T) {
+	live := openTestLive(t, settings.Settings{
+		AdminPassword: "admin-secret",
+	})
+	srv := New(config.Config{}, live, printers.NewMemory(nil), nil, desk.New(""), directory.Demo())
+	ts, ownerClient := newAdminTestClient(t, srv)
+
+	csrf := signInOwner(t, ownerClient, ts.URL, "admin-secret")
+
+	// Reject owner (case-insensitive) and empty user from Administrators.
+	for _, invalid := range []string{"owner", "OWNER", ""} {
+		resp, err := ownerClient.PostForm(ts.URL+"/administrators", url.Values{
+			"csrf":   {csrf},
+			"action": {"add"},
+			"user":   {invalid},
+		})
+		if err != nil {
+			t.Fatalf("POST /administrators add %q error = %v", invalid, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/users?ok=failed" {
+			t.Fatalf("POST /administrators add %q = (%d, %q), want 303 /users?ok=failed", invalid, resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+
+	// Add maria as a directory administrator.
+	resp, err := ownerClient.PostForm(ts.URL+"/administrators", url.Values{
+		"csrf":   {csrf},
+		"action": {"add"},
+		"user":   {"maria"},
+	})
+	if err != nil {
+		t.Fatalf("POST /administrators add maria error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/users?ok=admin" {
+		t.Fatalf("POST /administrators add maria = (%d, %q), want 303 /users?ok=admin", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	// Non-admin directory account and wrong password are refused.
+	_, dirClient := newAdminTestClient(t, srv)
+	resp, err = dirClient.Get(ts.URL + "/login")
+	if err != nil {
+		t.Fatalf("GET /login error = %v", err)
+	}
+	dirCSRF := extractCSRF(t, readBody(t, resp))
+
+	for _, attempt := range []struct {
+		user string
+		pass string
+	}{
+		{user: "joao.souza", pass: "joao"},
+		{user: "maria", pass: "wrong"},
+	} {
+		resp, err = dirClient.PostForm(ts.URL+"/login", url.Values{
+			"csrf":     {dirCSRF},
+			"user":     {attempt.user},
+			"password": {attempt.pass},
+		})
+		if err != nil {
+			t.Fatalf("POST /login(%s) error = %v", attempt.user, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login?err=1" {
+			t.Fatalf("POST /login(%s) = (%d, %q), want 303 /login?err=1", attempt.user, resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+
+	// Valid directory admin signs in and can access GET /.
+	resp, err = dirClient.PostForm(ts.URL+"/login", url.Values{
+		"csrf":     {dirCSRF},
+		"user":     {"maria"},
+		"password": {"maria"},
+	})
+	if err != nil {
+		t.Fatalf("POST /login(maria) error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" {
+		t.Fatalf("POST /login(maria) = (%d, %q), want 303 /", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	resp, err = dirClient.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatalf("dirClient GET / error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("dirClient GET / status = %d, want 200", resp.StatusCode)
+	}
+
+	// Removing maria from Administrators immediately revokes her session.
+	resp, err = ownerClient.PostForm(ts.URL+"/administrators", url.Values{
+		"csrf":   {csrf},
+		"action": {"remove"},
+		"user":   {"maria"},
+	})
+	if err != nil {
+		t.Fatalf("POST /administrators remove maria error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/users?ok=admin_removed" {
+		t.Fatalf("POST /administrators remove maria = (%d, %q), want 303 /users?ok=admin_removed", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	resp, err = dirClient.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatalf("dirClient GET / after remove error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login" {
+		t.Fatalf("dirClient GET / after remove = (%d, %q), want 303 /login", resp.StatusCode, resp.Header.Get("Location"))
 	}
 }

@@ -44,6 +44,21 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/directory/sync":
 		s.runDirectorySync(w, r)
+	case "/users":
+		switch r.Method {
+		case http.MethodGet, http.MethodHead:
+			if !s.authenticated(r) {
+				http.Redirect(w, r, "/login", http.StatusSeeOther)
+				return
+			}
+			s.show(w, r, "users")
+		case http.MethodPost:
+			s.saveUsers(w, r)
+		default:
+			writeTextError(w, http.StatusMethodNotAllowed, "method not allowed")
+		}
+	case "/administrators":
+		s.saveAdministrators(w, r)
 	case "/access":
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
@@ -74,8 +89,12 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request, page string) {
 	notice := ""
 	noticeErr := false
 	switch okVal := r.URL.Query().Get("ok"); okVal {
-	case "printers", "access", "directory", "sync":
+	case "printers", "access", "directory", "sync", "blocked", "unblocked":
 		notice = i18n.T(lang, "notice."+okVal)
+	case "admin":
+		notice = i18n.T(lang, "notice.administrator")
+	case "admin_removed":
+		notice = i18n.T(lang, "notice.administrator_removed")
 	case "failed":
 		notice = i18n.T(lang, "notice.failed")
 		noticeErr = true
@@ -140,6 +159,8 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request, page string) {
 		}
 	case "directory":
 		s.populateDirectory(r, &data, cur, lang)
+	case "users":
+		s.populateUsers(&data, cur, lang)
 	}
 
 	s.render(w, data)
