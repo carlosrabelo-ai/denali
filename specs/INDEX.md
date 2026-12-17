@@ -45,4 +45,4 @@ Gates:
 | 010 | `done`         | 002, 007, 008, 009 | [Workstation sessions and client API](010-workstation-sessions-and-client-api.md) |
 | 011 | `done` | 002, 010 | [Client registration and session loop](011-client-registration-and-session.md) |
 | 012 | `done` | 002, 011 | [Client desktop UI and tray](012-client-desktop-ui-and-tray.md) |
-| 013 | `implementing` | 001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012 | [Documentation](013-documentation.md) |
+| 013 | `done` | 001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012 | [Documentation](013-documentation.md) |

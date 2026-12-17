@@ -21,6 +21,8 @@ O Denali separa o servidor central de liberação de impressão (`denali`) do ap
 
 Quando a estação está fora do Active Directory, o cliente da bandeja valida as credenciais explícitas via LDAP uma única vez pela API de estações sem gravar senhas em disco, mantendo a sessão com renovações via `X-Denali-Token`. Quando um trabalho fica retido, o professor recebe o motivo traduzido em um aviso na tela ou abre diretamente a Estação de Liberação usando um ticket temporário de uso único. Todos os binários de servidor e cliente para Windows são compilados com Go 1.20.14 para compatibilidade com Windows Server 2008 R2 e Windows 7.
 
+Para detalhes internos dos componentes e instruções passo a passo de implantação, consulte o [Guia de Arquitetura](docs/architecture-PT.md) e o [Guia de Implantação](docs/deployment-PT.md).
+
 ## Pré-requisitos
 
 - **Go 1.20.14+** — necessário para compilar no Linux (`1.20+`) e realizar cross-compilation para Windows 6.1 (`Server 2008 R2` / `Windows 7`) via `GOTOOLCHAIN=go1.20.14`

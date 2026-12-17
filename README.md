@@ -21,6 +21,8 @@ Denali separates a central print-release server (`denali`) from an optional work
 
 When a workstation is outside Active Directory, the tray client validates explicit credentials against LDAP once over the workstation API without storing passwords on disk, and uses `X-Denali-Token` heartbeats afterward. When a job is held, the teacher sees the localized reason in a desktop notice or opens the Release Station directly via a single-use handoff ticket. All server and client binaries targeting Windows are cross-compiled with Go 1.20.14 so they run on Windows Server 2008 R2 and Windows 7.
 
+For component internals and step-by-step setup instructions, see the [Architecture Guide](docs/architecture.md) and [Deployment Guide](docs/deployment.md).
+
 ## Prerequisites
 
 - **Go 1.20.14+** — required for Linux builds (`1.20+`) and Windows 6.1 (`Server 2008 R2` / `Windows 7`) cross-compilation (`GOTOOLCHAIN=go1.20.14`)

@@ -1,6 +1,6 @@
 # 013 — Documentation
 
-- Status: `implementing`
+- Status: `done`
 - Depends on: `001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012`
 
 ## Goal
@@ -57,4 +57,4 @@ Check a box only in the change that implements that task. One change implements 
 - [x] 013.1 Expand `README.md` — write full English `README.md` covering Highlights, Overview, Prerequisites, Installation, Usage, Project Layout, Development, and MIT License, verified by link and section checks.
 - [x] 013.2 Sync `README-PT.md` — write full Brazilian Portuguese `README-PT.md` mirroring `README.md` section for section, verified by heading parity and link checks.
 - [x] 013.3 Architecture guide (`docs/architecture*.md`) — write `docs/architecture.md` and `docs/architecture-PT.md` documenting packages, gate precedence, storage formats, and client API, verified by non-empty bilingual pair and link checks.
-- [ ] 013.4 Deployment guide (`docs/deployment*.md`) — write `docs/deployment.md` and `docs/deployment-PT.md` covering Windows Server 2008 R2, Linux CUPS/systemd, and Active Directory setup, verified by `make test && make quality` and link checks.
+- [x] 013.4 Deployment guide (`docs/deployment*.md`) — write `docs/deployment.md` and `docs/deployment-PT.md` covering Windows Server 2008 R2, Linux CUPS/systemd, and Active Directory setup, verified by `make test && make quality` and link checks.
