@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"log"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/carlosrabelo/denali/client/client/internal/config"
+	"github.com/carlosrabelo/denali/client/client/internal/panel"
 )
 
 func main() {
@@ -14,9 +17,12 @@ func main() {
 		fmt.Fprintf(os.Stderr, "denali-client: %v\n", err)
 		os.Exit(2)
 	}
-	if cfg.Demo {
-		log.Printf("demo account %s on %s -> %s", cfg.User, cfg.Machine, cfg.Server)
-		return
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := panel.Run(ctx, cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "denali-client: %v\n", err)
+		os.Exit(1)
 	}
-	log.Printf("workstation %s ready", cfg.Machine)
 }

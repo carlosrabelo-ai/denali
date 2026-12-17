@@ -1,6 +1,6 @@
 # 012 — Client desktop UI and tray
 
-- Status: `implementing`
+- Status: `done`
 - Depends on: `002, 011`
 
 ## Goal
@@ -102,4 +102,4 @@ Check a box only in the change that implements that task. One change implements 
 - [x] 012.3 System tray (`tray`) — implement `client/client/internal/tray/{tray,tray_linux,tray_windows,tray_other}.go` and `tray_test.go`, verified by `go test -v ./client/internal/tray`.
 - [x] 012.4 Client prefs, localization, and OS helpers (`panel`) — implement `client/client/internal/panel/{prefs,text,status,open_linux,open_windows,open_other,console_windows,console_other}.go`, verified by `go vet ./client/...`.
 - [x] 012.5 Client panel orchestration and loopback UI (`panel`) — implement `client/client/internal/panel/{panel.go,page.html,theme.css}` and `panel_test.go`, verified by `go test -v ./client/internal/panel`.
-- [ ] 012.6 Wire `panel.Run` and verify full cross-build — update `client/client/cmd/denali/main.go` to run `panel.Run`, then verify `./client/bin/denali-client --demo` against `./server/bin/denali --demo`, `make test`, `make quality`, and `make build-windows`.
+- [x] 012.6 Wire `panel.Run` and verify full cross-build — update `client/client/cmd/denali/main.go` to run `panel.Run`, then verify `./client/bin/denali-client --demo` against `./server/bin/denali --demo`, `make test`, `make quality`, and `make build-windows`.
