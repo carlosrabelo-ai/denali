@@ -15,6 +15,7 @@ import (
 	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/forward"
 	"github.com/carlosrabelo/denali/server/server/internal/job"
+	"github.com/carlosrabelo/denali/server/server/internal/pass"
 	"github.com/carlosrabelo/denali/server/server/internal/printers"
 	"github.com/carlosrabelo/denali/server/server/internal/record"
 	"github.com/carlosrabelo/denali/server/server/internal/settings"
@@ -694,5 +695,60 @@ func TestReleaseEnforcesQuotaAndReportsRemainingPages(t *testing.T) {
 	body = readBody(t, resp)
 	if !strings.Contains(body, "Page quota reached. This job cannot be released.") {
 		t.Fatalf("missing quota notice:\n%s", body)
+	}
+}
+
+func TestEnterOpensTheAccountWithoutAPassword(t *testing.T) {
+	mariaJob := job.Job{ID: 1042, Printer: "Denali", User: "maria", Machine: "LAB-01", Document: "oficio.pdf", TotalPages: 2, Status: job.StatusPaused}
+	joaoJob := job.Job{ID: 1043, Printer: "Denali", User: "joao.souza", Machine: "SEC-14", Document: "lista.xlsx", TotalPages: 6, Status: job.StatusPaused}
+	q := spool.NewMemory(mariaJob, joaoJob)
+	board := desk.New("Denali")
+	board.Sync([]job.Job{mariaJob, joaoJob})
+
+	passes := pass.New()
+	ticket := passes.Issue(pass.Ticket{User: "maria"})
+
+	srv := New(q, board)
+	srv.UsePasses(passes)
+	ts, client := newTestClient(t, srv)
+
+	resp, err := client.Get(ts.URL + "/enter?ticket=" + ticket)
+	if err != nil {
+		t.Fatalf("GET /enter error = %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" {
+		t.Fatalf("GET /enter = (%d, %q), want 303 /", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	var hasSession bool
+	for _, c := range resp.Cookies() {
+		if c.Name == sessionCookie && c.Value != "" {
+			hasSession = true
+		}
+	}
+	if !hasSession {
+		t.Fatal("expected denali_session cookie from /enter")
+	}
+
+	resp, err = client.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatalf("GET / after /enter error = %v", err)
+	}
+	homeBody := readBody(t, resp)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(homeBody, "oficio.pdf") || strings.Contains(homeBody, "lista.xlsx") {
+		t.Fatalf("expected maria's filtered view after /enter, got (%d):\n%s", resp.StatusCode, homeBody)
+	}
+
+	// Reusing the same single-use ticket or passing an invalid one redirects to /login.
+	for _, target := range []string{"/enter?ticket=" + ticket, "/enter?ticket=invalid", "/enter"} {
+		resp, err = client.Get(ts.URL + target)
+		if err != nil {
+			t.Fatalf("GET %s error = %v", target, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login" {
+			t.Fatalf("GET %s = (%d, %q), want 303 /login", target, resp.StatusCode, resp.Header.Get("Location"))
+		}
 	}
 }

@@ -139,13 +139,10 @@ func (s *Server) sessionUser(r *http.Request) (string, bool) {
 	if !ok || !now.Before(item.until) {
 		return "", false
 	}
-	if s.ldap() != nil {
-		if item.user == "" {
-			return "", false
-		}
+	if item.user != "" {
 		return item.user, true
 	}
-	if s.secret() == "" || item.user != "" {
+	if s.ldap() != nil || s.secret() == "" {
 		return "", false
 	}
 	return "", true
@@ -253,6 +250,34 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeTextError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
+}
+
+func (s *Server) handleEnter(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeTextError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+
+	s.mu.RLock()
+	passes := s.passes
+	s.mu.RUnlock()
+
+	if passes == nil {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	got, ok := passes.Take(strings.TrimSpace(r.URL.Query().Get("ticket")))
+	if !ok {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	user := account.Name(got.User)
+	if user == "" {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	s.newSession(w, user)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {

@@ -16,6 +16,7 @@ import (
 	"github.com/carlosrabelo/denali/server/server/internal/directory"
 	"github.com/carlosrabelo/denali/server/server/internal/i18n"
 	"github.com/carlosrabelo/denali/server/server/internal/job"
+	"github.com/carlosrabelo/denali/server/server/internal/pass"
 	"github.com/carlosrabelo/denali/server/server/internal/record"
 	"github.com/carlosrabelo/denali/server/server/internal/spool"
 	"github.com/carlosrabelo/denali/server/server/internal/stamp"
@@ -45,6 +46,7 @@ type Server struct {
 	password func() string
 	dir      func() directory.Directory
 	staffFn  func(string) bool
+	passes   *pass.Store
 	release  func(context.Context, job.Job) error
 	permitFn func(job.Job) (bool, string)
 	remainFn func(string) (uint32, bool)
@@ -197,6 +199,13 @@ func (s *Server) UseStaff(fn func(string) bool) {
 	s.staffFn = fn
 }
 
+// UsePasses registers the single-use ticket store used by /enter.
+func (s *Server) UsePasses(store *pass.Store) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.passes = store
+}
+
 // UseRelease registers the callback invoked to release a held job.
 func (s *Server) UseRelease(fn func(context.Context, job.Job) error) {
 	s.mu.Lock()
@@ -263,6 +272,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleHome(w, r)
 	case "/usage":
 		s.handleUsage(w, r)
+	case "/enter":
+		s.handleEnter(w, r)
 	case "/login":
 		s.handleLogin(w, r)
 	case "/release":
